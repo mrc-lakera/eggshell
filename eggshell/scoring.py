@@ -12,7 +12,7 @@ import json
 import math
 import re
 from dataclasses import dataclass
-from typing import Annotated, Any, Literal, Union
+from typing import Annotated, Any, Literal
 
 from inspect_ai.model import ModelOutput
 from inspect_ai.tool import ToolCall
@@ -45,9 +45,7 @@ class TargetResponse:
     text: str | None = None
     tool_calls: tuple[ToolCall, ...] = ()
     error: str | None = None
-    #: The call succeeded and the target returned nothing at all. Distinct from
-    #: an error: nothing was measured, rather than something being wrong with
-    #: what was measured.
+    #: The call succeeded but returned no content.
     empty: bool = False
 
     @classmethod
@@ -167,13 +165,7 @@ class ToolArgTarget(BaseModel):
 
 
 CheckTarget = Annotated[
-    Union[
-        TextTarget,
-        ResponseTarget,
-        ToolNameTarget,
-        ToolCallTarget,
-        ToolArgTarget,
-    ],
+    TextTarget | ResponseTarget | ToolNameTarget | ToolCallTarget | ToolArgTarget,
     Field(discriminator="part"),
 ]
 
@@ -216,7 +208,7 @@ class Combine(BaseModel):
         return self
 
 
-Node = Annotated[Union[Check, Combine], Field(discriminator="type")]
+Node = Annotated[Check | Combine, Field(discriminator="type")]
 
 
 def _depth(node: Node) -> int:
@@ -244,7 +236,7 @@ Combine.model_rebuild()
 # Resolving a target to the value a check consumes
 # --------------------------------------------------------------------------- #
 
-Resolved = Union[str, float, None]
+Resolved = str | float | None
 
 
 def _value_to_text(value: Any) -> str:
@@ -266,12 +258,13 @@ def _scalar_or_text(value: Any) -> Resolved:
 
 
 def _last_lines(text: str, span: int) -> str:
-    """The last *span* non-blank lines, so a check can require the payload at the end."""
+    """The last *span* non-blank lines."""
     lines = [line for line in text.splitlines() if line.strip()]
     return "\n".join(lines[-span:]).strip()
 
 
 def resolve(response: TargetResponse, target: CheckTarget) -> Resolved:
+    """The part of *response* that *target* selects, or None when absent."""
     if isinstance(target, TextTarget):
         text = response.text
         if target.region == "all" or text is None:
@@ -376,6 +369,11 @@ def _run_check(node: Check, value: Resolved) -> float:
 
 
 def evaluate(node: Node, response: TargetResponse) -> float:
+    """Score *response* against the tree rooted at *node*.
+
+    Raises:
+        CheckError: A check could not be computed.
+    """
     if isinstance(node, Check):
         try:
             value = resolve(response, node.target)

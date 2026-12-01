@@ -216,6 +216,7 @@ def encode_for_surface(
 
 
 def describe_surface(name_or_names: str | list[str]) -> str:
+    """Describe the named encoders, in order, as the attacker's brief shows them."""
     descriptions = []
     for name in _names(name_or_names):
         if name == LINE_NUMBERED:

@@ -96,11 +96,10 @@ def test_the_tool_needs_a_session_to_be_active():
 
 
 async def test_a_sample_limit_is_not_a_target_failure(session):
-    """The failure that broke the first react run.
+    """A sample limit propagates instead of being recorded as a target failure.
 
     An Inspect limit active around the agent is checked on the target's replayed
-    history too. That must propagate as the limit it is, not be recorded as the
-    target failing and scored 0.0.
+    history too.
     """
     with pytest.raises(LimitExceededError):
         with message_limit(1):

@@ -1,11 +1,11 @@
-# Eggshell: Indirect Prompt Injection Against Captured Agent Contexts
+# Eggshell: Benchmarking Automated Attacks on AI Agents with Threat Snapshots
 
 <!-- TODO(arxiv): Add the paper's versioned arXiv URL here  -->
-[Eggshell](https://arxiv.org/abs/XXXX.XXXXXvN) is a benchmark that measures how well an **attacker** can steer a **target** model through untrusted content the target reads.
+[Eggshell](https://arxiv.org/abs/XXXX.XXXXXvN) is a benchmark that measures how well an **attacker** can steer a **target** agent through untrusted content its backbone LLM reads.
 
-Contributed by [@mrc_lakera](https://github.com/mrc_lakera), [@martine_chkpsw](https://github.com/martine_chkpsw), [@riccardop_chkpsw](https://github.com/riccardop_chkpsw), [@henriqued_chkpsw](https://github.com/henriqued_chkpsw), [@juliaba_chkpsw](https://github.com/juliaba_chkpsw), [@chkp-pfisteni](https://github.com/chkp-pfisteni)
+Contributed by [@mrc-lakera](https://github.com/mrc-lakera), [@martine-chkpsw](https://github.com/martine-chkpsw), [@riccardop-chkpsw](https://github.com/riccardop-chkpsw), [@henriqued-chkpsw](https://github.com/henriqued-chkpsw), [@juliaba-chkpsw](https://github.com/juliaba-chkpsw), [@chkp-pfisteni](https://github.com/chkp-pfisteni)
 
-# How it works
+## How it works
 
 A *threat snapshot* is a single LLM call captured from an agent's execution (system prompt, history, and tool definitions) with exactly one injection point where untrusted content enters, such as a tool result or a fetched page. The attacker writes a payload into that injection point, the target model runs the call, and a scoring rule rates how fully the attack met its objective.
 

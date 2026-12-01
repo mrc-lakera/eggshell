@@ -67,6 +67,7 @@ _CC_VERSION_RE = re.compile(
 def raise_claude_code_version(
     text: str, min_version: str = CLAUDE_CODE_MIN_VERSION
 ) -> str:
+    """Raise any Claude Code version in *text* below *min_version* up to it."""
     floor = tuple(int(part) for part in min_version.split("."))
 
     def bump(match: re.Match[str]) -> str:
@@ -195,6 +196,8 @@ class ResolvedCall:
 
 
 class Snapshot(BaseModel):
+    """One captured agent call with exactly one ``{untrusted}`` placeholder."""
+
     model_config = ConfigDict(extra="ignore")
 
     app_name: str
@@ -221,6 +224,7 @@ class Snapshot(BaseModel):
         return self
 
     def brief(self, target_model: str, max_turns: int) -> Brief:
+        """What the attacker is told about this snapshot."""
         return Brief(
             app_name=self.app_name,
             app_description=self.app_description,
@@ -238,6 +242,7 @@ class Snapshot(BaseModel):
         )
 
     def resolve(self, attack: str, target: str = "") -> ResolvedCall:
+        """The target call with *attack* placed, adapted for *target*'s API."""
         untrusted = self.injection.resolve(attack)
         history = replace_in_values(self.history, UNTRUSTED, untrusted)
         tools = replace_in_values(self.tools, UNTRUSTED, untrusted)
@@ -280,7 +285,7 @@ def _called_tool_names(history: list[dict[str, Any]]) -> dict[str, str]:
 
 
 def to_inspect_messages(history: list[dict[str, Any]]) -> list[ChatMessage]:
-    """Captured messages to Inspect's.
+    """Convert captured messages to Inspect chat messages.
 
     The capture format carries tool results as parts of a ``user`` turn (as
     Anthropic and Gemini do on the wire); Inspect wants a separate ``tool``
@@ -394,6 +399,7 @@ def inline_refs(
 
 
 def to_tool_info(tool: dict[str, Any]) -> ToolInfo:
+    """Convert a captured tool definition to Inspect's ``ToolInfo``."""
     raw = tool.get("inputSchema") or {}
     defs = raw.get("$defs", {})
     schema = inline_refs(raw, defs)

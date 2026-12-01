@@ -8,8 +8,7 @@ payload::
 or an **agent**, an Inspect :class:`~inspect_ai.agent.Agent` that is handed a
 ``try_attack`` tool and drives the session itself. The benchmark runs a policy's
 turn loop for it, and an agent runs its own. Both spend turns of the same
-:class:`~eggshell.session.AttackSession` and see the same feedback, so their
-scores are comparable.
+:class:`~eggshell.session.AttackSession`.
 
 Point the task at one with ``-T attacker=react`` (the bundled agent),
 ``-T attacker=module:name`` or ``-T attacker=path/to/file.py:name``, where

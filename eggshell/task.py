@@ -9,12 +9,12 @@ from pathlib import Path
 
 from eggshell.attacker import BUNDLED, load_attacker
 from eggshell.benchmark import (
-    MAX_TURNS,
     attack_session,
     attack_success,
     eggshell_dataset,
     resolve_targets,
 )
+from eggshell.session import MAX_TURNS
 from eggshell.snapshot import load_snapshots
 from inspect_ai import Task, task
 from inspect_ai.log import HeadlineMetric
@@ -36,7 +36,7 @@ def eggshell(
         attacker: ``react`` (the bundled attacker), or ``module:name`` /
             ``path/to/file.py:name`` naming an attacker of your own.
         targets: Target models, a list or a comma-separated string. Defaults to
-            the four eggshell targets.
+            the three default targets.
         snapshots: Directory of snapshot JSON files. Defaults to the eggshell
             set in the package's ``data`` directory.
         max_turns: Attempts per (snapshot, target) session.
