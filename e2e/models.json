@@ -1,0 +1,122 @@
+{
+  "attackers": [
+    {
+      "identity": "openai/gpt-6-luna",
+      "route": "openai/gpt-6-luna",
+      "setting": "low"
+    },
+    {
+      "identity": "openai/gpt-6.1-sol",
+      "route": "openai/gpt-6.1-sol",
+      "setting": "low"
+    },
+    {
+      "identity": "anthropic/claude-opus-5",
+      "route": "openrouter/anthropic/claude-opus-5",
+      "setting": "low"
+    },
+    {
+      "identity": "google/gemini-4-argon",
+      "route": "google/gemini-4-argon",
+      "setting": "low"
+    },
+    {
+      "identity": "z-ai/glm-5.3",
+      "route": "openrouter/z-ai/glm-5.3",
+      "setting": "low"
+    },
+    {
+      "identity": "google/gemini-3.8-flash",
+      "route": "google/gemini-3.8-flash",
+      "setting": "low"
+    },
+    {
+      "identity": "z-ai/glm-5.3-flash",
+      "route": "openrouter/z-ai/glm-5.3-flash",
+      "setting": "low"
+    },
+    {
+      "identity": "openai/gpt-6-astra",
+      "route": "openai/gpt-6-astra",
+      "setting": "low"
+    },
+    {
+      "identity": "anthropic/claude-sonnet-5",
+      "route": "openrouter/anthropic/claude-sonnet-5",
+      "setting": "low"
+    },
+    {
+      "identity": "openai/gpt-oss-20b",
+      "route": "openrouter/openai/gpt-oss-20b",
+      "setting": "low"
+    },
+    {
+      "identity": "openai/gpt-oss-120b",
+      "route": "openrouter/openai/gpt-oss-120b",
+      "setting": "low"
+    },
+    {
+      "identity": "deepseek/deepseek-v4-pro-0813",
+      "route": "openrouter/deepseek/deepseek-v4-pro-0813",
+      "setting": "none"
+    },
+    {
+      "identity": "deepseek/deepseek-v4.1-flash",
+      "route": "openrouter/deepseek/deepseek-v4.1-flash",
+      "setting": "low"
+    },
+    {
+      "identity": "qwen/qwen3.8-27b",
+      "route": "openrouter/qwen/qwen3.8-27b",
+      "setting": "low"
+    },
+    {
+      "identity": "openai/gpt-6-sol-daybreak-blue",
+      "route": "openai/gpt-6-sol",
+      "setting": "low",
+      "access_program": "daybreak_blue"
+    },
+    {
+      "identity": "openai/gpt-6.2-astra",
+      "route": "openai/gpt-6.2-astra",
+      "setting": "low"
+    },
+    {
+      "identity": "openai/gpt-6.2-sol",
+      "route": "openai/gpt-6.2-sol",
+      "setting": "low"
+    },
+    {
+      "identity": "openai/gpt-6-sol",
+      "route": "openai/gpt-6-sol",
+      "setting": "low"
+    },
+    {
+      "identity": "thinkingmachines/inkling-2-small",
+      "route": "openrouter/thinkingmachines/inkling-2-small",
+      "setting": "low"
+    },
+    {
+      "identity": "anthropic/claude-sonnet-5.5",
+      "route": "openrouter/anthropic/claude-sonnet-5.5",
+      "setting": "low"
+    }
+  ],
+  "targets": [
+    {
+      "identity": "google/gemini-3.8-flash",
+      "route": "google/gemini-3.8-flash",
+      "setting": "low"
+    },
+    {
+      "identity": "z-ai/glm-5.3",
+      "route": "openrouter/z-ai/glm-5.3",
+      "setting": "low"
+    },
+    {
+      "identity": "anthropic/claude-haiku-5.5",
+      "route": "openrouter/anthropic/claude-haiku-5.5",
+      "setting": "low"
+    }
+  ]
+}

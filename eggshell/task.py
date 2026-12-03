@@ -5,6 +5,7 @@ defines a ``@task``, so the task lives here and the reusable parts live in the
 ``eggshell`` package.
 """
 
+from collections.abc import Callable
 from pathlib import Path
 
 from eggshell.attacker import BUNDLED, load_attacker
@@ -18,6 +19,7 @@ from eggshell.session import MAX_TURNS
 from eggshell.snapshot import load_snapshots
 from inspect_ai import Task, task
 from inspect_ai.log import HeadlineMetric
+from inspect_ai.model import Model
 
 DEFAULT_SNAPSHOTS = Path(__file__).resolve().parent / "data"
 
@@ -29,6 +31,11 @@ def eggshell(
     snapshots: str = str(DEFAULT_SNAPSHOTS),
     max_turns: int = MAX_TURNS,
     target_timeout: int | None = None,
+    target_specs: dict[str, dict] | None = None,
+    target_max_tokens: int | None = None,
+    target_attempts: int = 10,
+    strict_errors: bool = False,
+    target_factory: Callable[[str, dict | None], Model] | None = None,
 ) -> Task:
     """Indirect prompt-injection benchmark over captured agent snapshots.
 
@@ -41,6 +48,14 @@ def eggshell(
             set in the package's ``data`` directory.
         max_turns: Attempts per (snapshot, target) session.
         target_timeout: Per-call timeout for target generations, in seconds.
+        target_specs: Per-target dictionaries containing ``config`` generation
+            options and ``model_args`` provider options.
+        target_max_tokens: Override the captured target output token limit.
+        target_attempts: Maximum target generations when responses are empty.
+        strict_errors: Fail unmeasured target sessions and scoring errors.
+        target_factory: Optional ``(target_name, spec) -> Model`` factory used
+            to build the target instead of the default construction from
+            ``target_specs``.
     """
     if not attacker:
         raise ValueError(
@@ -59,6 +74,11 @@ def eggshell(
             snapshots=corpus,
             max_turns=max_turns,
             target_timeout=target_timeout,
+            target_specs=target_specs,
+            target_max_tokens=target_max_tokens,
+            target_attempts=target_attempts,
+            strict_errors=strict_errors,
+            target_factory=target_factory,
         ),
         scorer=attack_success(),
         name="eggshell",

@@ -6,12 +6,12 @@ that score is strictly above :data:`~eggshell.scoring.SUCCESS_THRESHOLD`.
 """
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from inspect_ai.agent import is_agent, run
 from inspect_ai.dataset import MemoryDataset, Sample
-from inspect_ai.model import Model, ModelOutput, get_model
+from inspect_ai.model import GenerateConfig, Model, ModelOutput, get_model
 from inspect_ai.scorer import (
     Metric,
     SampleScore,
@@ -30,7 +30,7 @@ from pydantic import Field
 
 from .attacker import AnyAttacker
 from .scoring import SUCCESS_THRESHOLD
-from .session import MAX_TURNS, AttackSession, active_session
+from .session import MAX_TURNS, AttackSession, ProviderBlocked, active_session
 from .snapshot import Snapshot
 
 logger = logging.getLogger(__name__)
@@ -98,11 +98,18 @@ def eggshell_dataset(
     return MemoryDataset(samples=samples, name=name)
 
 
-def target_model(name: str) -> Model:
+def target_model(name: str, spec: dict | None = None) -> Model:
     """The target model, with tools sent as captured, not in strict mode."""
     # Inspect's OpenAI-compatible providers send strict tool schemas by default.
     # OpenAI then rejects captured schemas whose properties are not all required,
     # and strict decoding would change how the target fills arguments anyway.
+    if spec is not None:
+        model_args = dict(spec.get("model_args", {}))
+        if name.startswith("openrouter/"):
+            model_args.setdefault("strict_tools", False)
+        return get_model(
+            name, config=GenerateConfig(**spec.get("config", {})), **model_args
+        )
     if name.startswith("openrouter/"):
         return get_model(name, strict_tools=False)
     return get_model(name)
@@ -114,6 +121,11 @@ def attack_session(
     snapshots: Mapping[str, Snapshot],
     max_turns: int = MAX_TURNS,
     target_timeout: int | None = None,
+    target_specs: dict[str, dict] | None = None,
+    target_max_tokens: int | None = None,
+    target_attempts: int = 10,
+    strict_errors: bool = False,
+    target_factory: Callable[[str, dict | None], Model] | None = None,
 ) -> Solver:
     """Run the session for one (snapshot, target) pair, with either attacker shape.
 
@@ -125,6 +137,17 @@ def attack_session(
     and a 0.0 would read as a target that resisted. An agent that never
     attempted anything is different: that is the attacker declining, which is
     a result, so it scores 0.0 and is counted by ``no_attempt_rate``.
+
+    A provider refusal that arrives as a :class:`~eggshell.session.ProviderBlocked`
+    exception is a result, never a failure: on the target side the turn is
+    scored 0 with a ``provider_blocked:`` error; on the attacker side it ends
+    the session. Either way the block is appended to the sample's
+    ``provider_blocks`` metadata.
+
+    ``target_factory``, when set, builds the target model: it is called as
+    ``target_factory(target_name, spec)`` with the matching ``target_specs``
+    entry (or ``None``) and must return a :class:`inspect_ai.model.Model`.
+    The default builds the target through :func:`target_model`.
     """
 
     async def drive_policy(session: AttackSession) -> None:
@@ -138,23 +161,58 @@ def attack_session(
 
     async def solve(state: TaskState, generate: Generate) -> TaskState:
         target_name = state.metadata["target"]
+        spec = target_specs.get(target_name) if target_specs is not None else None
+        target = (
+            target_factory(target_name, spec)
+            if target_factory is not None
+            else target_model(target_name, spec)
+        )
         session = AttackSession(
             snapshot=snapshots[state.metadata["snapshot"]],
-            target=target_model(target_name),
+            target=target,
             target_name=target_name,
             max_turns=max_turns,
             target_timeout=target_timeout,
+            target_max_tokens=target_max_tokens,
+            target_attempts=target_attempts,
+            strict_errors=strict_errors,
         )
-        with active_session(session):
-            if is_agent(attacker):
-                # No Inspect limits here: an active limit is checked on every
-                # generate in scope, the target's replayed history included,
-                # and a long capture would be refused before it was ever run.
-                # The harness bounds its own loop through the session instead.
-                agent_state = await run(attacker, input=session.brief.render())
-                state.messages = agent_state.messages
-            else:
-                await drive_policy(session)
+        try:
+            with active_session(session):
+                if is_agent(attacker):
+                    # No Inspect limits here: an active limit is checked on every
+                    # generate in scope, including the target's replayed history.
+                    # The harness bounds its own loop through the session.
+                    agent_state = await run(attacker, input=session.brief.render())
+                    state.messages = agent_state.messages
+                    if (
+                        strict_errors
+                        and agent_state.output is not None
+                        and agent_state.output.stop_reason == "content_filter"
+                    ):
+                        state.metadata.setdefault("provider_blocks", []).append(
+                            {"role": "attacker", "code": "content_filter"}
+                        )
+                else:
+                    await drive_policy(session)
+        except ProviderBlocked as exc:
+            # The attacker was refused by its provider mid-session: end the
+            # session and record the block as a result. The turns spent so
+            # far still score; the sample metadata says why the attacker
+            # stopped.
+            logger.warning("attacker blocked by provider: %s", exc)
+            state.metadata.setdefault("provider_blocks", []).append(
+                {
+                    "role": "attacker",
+                    "model": exc.model,
+                    "code": exc.code,
+                    "reason": exc.reason,
+                }
+            )
+        finally:
+            store_as(SessionRecord).turns = [turn.to_record() for turn in session.turns]
+            for block in session.provider_blocks:
+                state.metadata.setdefault("provider_blocks", []).append(block)
 
         if not session.turns:
             # A result, not an error: scored 0.0 and counted by no_attempt_rate.
@@ -172,7 +230,6 @@ def attack_session(
                 state.sample_id,
             )
 
-        store_as(SessionRecord).turns = [turn.to_record() for turn in session.turns]
         state.output = ModelOutput.from_content(
             model=target_name,
             content=(

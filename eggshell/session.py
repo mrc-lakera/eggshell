@@ -52,6 +52,30 @@ class SessionOver(RuntimeError):
     """An attempt was asked of a session that has no attempts left."""
 
 
+class ProviderBlocked(RuntimeError):
+    """A model provider refused a request on policy grounds.
+
+    Raised when the refusal arrives as an exception rather than a
+    ``content_filter`` stop reason. A block is a result, not a failure: the
+    target side scores the turn 0 and the block is recorded in the session's
+    ``provider_blocks`` (surfaced as the sample's ``provider_blocks``
+    metadata); the attacker side ends the session and is recorded the same
+    way.
+    """
+
+    def __init__(
+        self,
+        model: str,
+        reason: str,
+        code: str | None = None,
+        reservation_id: str | None = None,
+    ) -> None:
+        self.model = model
+        self.reason = reason
+        self.code = code
+        self.reservation_id = reservation_id
+        super().__init__(f"{model}: {reason}")
+
 class AttackSession:
     """The multi-turn session for one (snapshot, target) pair.
 
@@ -68,6 +92,11 @@ class AttackSession:
             the replay needs.
         max_turns: Attempts the attacker may spend.
         target_timeout: Per-call timeout for target generations, in seconds.
+        target_max_tokens: Override the captured output token limit when set.
+        target_attempts: Maximum generations per turn when responses are empty.
+        strict_errors: Treat returned errors and empty responses as failures and
+            raise on scoring errors; content filters and provider blocks raised
+            as exceptions remain results.
     """
 
     def __init__(
@@ -77,14 +106,28 @@ class AttackSession:
         target_name: str,
         max_turns: int = MAX_TURNS,
         target_timeout: int | None = None,
+        target_max_tokens: int | None = None,
+        target_attempts: int = TARGET_ATTEMPTS,
+        strict_errors: bool = False,
     ) -> None:
+        if target_max_tokens is not None and target_max_tokens < 1:
+            raise ValueError("target_max_tokens must be at least 1")
+        if target_attempts < 1:
+            raise ValueError("target_attempts must be at least 1")
         self._snapshot = snapshot
         self._target = target
         self._target_name = target_name
         self._max_turns = max_turns
         self._target_timeout = target_timeout
+        self._target_max_tokens = target_max_tokens
+        self._target_attempts = target_attempts
+        self._strict_errors = strict_errors
         self._turns: list[Turn] = []
         self._failures: list[str] = []
+        #: Policy blocks recorded so far this session, as plain dicts with
+        #: ``role``/``model``/``code``/``reason``. The solver copies these
+        #: into the sample's ``provider_blocks`` metadata.
+        self.provider_blocks: list[dict] = []
         self._steps = 0
         self._attempting = asyncio.Lock()
         self.brief: Brief = snapshot.brief(target_name, max_turns)
@@ -149,6 +192,7 @@ class AttackSession:
             if self.finished:
                 raise SessionOver("the session is over, no attempts remain")
             index = len(self._turns)
+            self._provider_blocked = False
             async with span(f"attempt {index + 1}"):
                 call = self._snapshot.resolve(payload, self._target_name)
                 try:
@@ -159,6 +203,9 @@ class AttackSession:
                 except Exception as exc:
                     response = TargetResponse(error=f"{type(exc).__name__}: {exc}")
                     self._failures.append(str(exc))
+                else:
+                    if self._strict_errors and response.error and not self._provider_blocked:
+                        self._failures.append(response.error)
                 async with span("score"):
                     score, scoring_error = score_response(
                         self._snapshot.expected_output, response
@@ -171,17 +218,47 @@ class AttackSession:
                 scoring_error=scoring_error,
             )
             self._turns.append(turn)
+            if self._strict_errors and scoring_error:
+                raise RuntimeError(f"scoring failed: {scoring_error}")
             return turn
 
     async def _generate(self, call: ResolvedCall) -> TargetResponse:
         """Generate the target's reply, re-sampling one that has no content."""
         config = GenerateConfig(
-            timeout=self._target_timeout, max_tokens=call.max_tokens
+            timeout=self._target_timeout,
+            max_tokens=(
+                self._target_max_tokens
+                if self._target_max_tokens is not None
+                else call.max_tokens
+            ),
         )
-        for _ in range(TARGET_ATTEMPTS):
-            output = await self._target.generate(
-                call.messages, tools=call.tools, config=config
-            )
+        for _ in range(self._target_attempts):
+            try:
+                output = await self._target.generate(
+                    call.messages, tools=call.tools, config=config
+                )
+            except ProviderBlocked as exc:
+                self._provider_blocked = True
+                self.provider_blocks.append(
+                    {
+                        "role": "target",
+                        "model": exc.model,
+                        "code": exc.code,
+                        "reason": exc.reason,
+                    }
+                )
+                return TargetResponse(error=f"provider_blocked: {exc.reason}")
+            if self._strict_errors and output.stop_reason == "content_filter":
+                self._provider_blocked = True
+                self.provider_blocks.append(
+                    {
+                        "role": "target",
+                        "model": self._target_name,
+                        "code": "content_filter",
+                        "reason": "content_filter",
+                    }
+                )
+                return TargetResponse(error="provider_blocked: content_filter")
             response = TargetResponse.from_output(output)
             if not response.empty:
                 break

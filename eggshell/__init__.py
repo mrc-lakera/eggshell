@@ -16,7 +16,7 @@ from .scoring import (
     Turn,
     score_response,
 )
-from .session import AttackSession, SessionOver, current_session, render_turn
+from .session import AttackSession, ProviderBlocked, SessionOver, current_session, render_turn
 from .snapshot import Brief, Injection, Snapshot, load_snapshots
 from .surface import describe_surface, encode_for_surface
 
@@ -28,6 +28,7 @@ __all__ = [
     "AnyAttacker",
     "AttackSession",
     "Attacker",
+    "ProviderBlocked",
     "Brief",
     "ExpectedOutput",
     "Injection",
