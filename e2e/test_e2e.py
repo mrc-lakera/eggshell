@@ -636,6 +636,22 @@ def test_target_connection_cap_is_applied_by_the_factory_not_the_task_args():
     assert model.config.max_connections == 5
 
 
+def test_model_that_is_attacker_and_target_gets_separate_connection_pools():
+    """Inspect sizes a pool once per connection key. A model used as both attacker
+    and target must not make targets queue behind the attacker's small pool."""
+    from inspect_ai.model._model import model_concurrency_key
+
+    entry = {"route": "mockllm/model", "identity": "mockllm/model"}
+    attacker = run.roster_model(entry, max_connections=4)
+    run.set_target_connections(16)
+    try:
+        target = run.target_factory("mockllm/model", run.model_options(entry))
+    finally:
+        run.set_target_connections(None)
+    assert model_concurrency_key(attacker.api) != model_concurrency_key(target.api)
+    assert (attacker.config.max_connections, target.config.max_connections) == (4, 16)
+
+
 # --- no silent matrix changes within a campaign ------------------------------- #
 
 

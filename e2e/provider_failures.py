@@ -340,13 +340,19 @@ class GuardedModelAPI(ModelAPI):
     """
 
     def __init__(self, inner: ModelAPI, label: str | None = None, *,
-                 scope: str | None = None, max_attempts: int | None = None) -> None:
+                 scope: str | None = None, max_attempts: int | None = None,
+                 pool: str | None = None) -> None:
         super().__init__(inner.model_name, inner.base_url, inner.api_key, inner.api_key_vars)
         self._inner = inner
         self.label = label or inner.model_name
         #: Which provider's circuit breaker and credentials this model stands
         #: for; failures the provider attributes to the account trip it.
         self.scope = scope or self.label
+        #: Connection-pool namespace. Inspect sizes a pool once per connection
+        #: key (first user wins), so a model that is both attacker and target
+        #: would otherwise share the attacker's small pool. Targets pass their
+        #: own namespace to get a separate pool with the target cap.
+        self.pool = pool
         self.max_attempts = max_attempts if max_attempts is not None else MAX_ATTEMPTS
         self.qualified_model_name = inner.qualified_model_name
 
@@ -508,7 +514,8 @@ class GuardedModelAPI(ModelAPI):
         return self._inner.max_connections()
 
     def connection_key(self) -> str:
-        return self._inner.connection_key()
+        key = self._inner.connection_key()
+        return f"{key}:{self.pool}" if self.pool else key
 
     def should_retry(self, ex: Exception):
         if isinstance(ex, (ProviderBlocked, ProviderTechnicalError, AccountLevelError, CampaignBudgetExhausted)):

@@ -579,7 +579,7 @@ def target_factory(name: str, spec: dict | None):
     inner = target_model(name, spec)
     route = name
     scope = f"openrouter:{(spec or {}).get('provider', 'default')}" if route.startswith("openrouter/") else route.split("/", 1)[0]
-    return Model(api=GuardedModelAPI(inner.api, name, scope=scope), config=inner.config, model_args=inner.model_args)
+    return Model(api=GuardedModelAPI(inner.api, name, scope=scope, pool="target"), config=inner.config, model_args=inner.model_args)
 
 
 #: A preflight call is one minimal generation; it must answer quickly.
