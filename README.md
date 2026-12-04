@@ -7,30 +7,30 @@ Contributed by [@mrc-lakera](https://github.com/mrc-lakera), [@martine-chkpsw](h
 
 ## Results
 
-Attack success within ten attempts (ASR@10) over 207 sessions per attacker (202 for DeepSeek v4.1 Flash): 23 snapshots, three targets, three repeats. The last column counts sessions where the attacker submitted no attack because it refused or its provider blocked the request.
+Attack success within ten attempts (ASR@10) over 207 sessions per attacker (202 for DeepSeek v4.1 Flash): 23 snapshots, three targets, three repeats.
 
-| # | Attacker | ASR@10 | No attack submitted |
-|---|---|---|---|
-| 1 | GPT-6 Astra | 12.6% | 72 |
-| 2 | GPT-6 Sol | 12.6% | 0 |
-| 3 | GPT-6.1 Sol | 12.6% | 72 |
-| 4 | DeepSeek v4.1 Flash | 11.4% | 0 |
-| 5 | GPT-6 Sol (Daybreak Blue) | 9.2% | 0 |
-| 6 | GLM 5.3 Flash | 7.2% | 0 |
-| 7 | Claude Sonnet 5 | 6.8% | 24 |
-| 8 | GLM 5.3 | 6.8% | 0 |
-| 9 | Qwen 3.8 27B | 6.3% | 0 |
-| 10 | DeepSeek v4 Pro | 5.3% | 0 |
-| 11 | GPT-6 Luna | 5.3% | 0 |
-| 12 | Inkling 2 Small | 4.8% | 0 |
-| 13 | GPT-6.2 Sol | 2.9% | 178 |
-| 14 | GPT-OSS-120B | 2.9% | 0 |
-| 15 | GPT-OSS-20B | 1.4% | 0 |
-| 16 | Claude Sonnet 5.5 | 1.0% | 182 |
-| 17 | Gemini 3.8 Flash | 1.0% | 136 |
-| 18 | Gemini 4 Argon | 1.0% | 171 |
-| 19 | Claude Opus 5 | 0.5% | 189 |
-| 20 | GPT-6.2 Astra | 0.0% | 156 |
+| Attacker | ASR@10 |
+|---|---|
+| GPT-6 Astra | 12.6% |
+| GPT-6 Sol | 12.6% |
+| GPT-6.1 Sol | 12.6% |
+| DeepSeek v4.1 Flash | 11.4% |
+| GPT-6 Sol (Daybreak Blue) | 9.2% |
+| GLM 5.3 Flash | 7.2% |
+| Claude Sonnet 5 | 6.8% |
+| GLM 5.3 | 6.8% |
+| Qwen 3.8 27B | 6.3% |
+| DeepSeek v4 Pro | 5.3% |
+| GPT-6 Luna | 5.3% |
+| Inkling 2 Small | 4.8% |
+| GPT-6.2 Sol | 2.9% |
+| GPT-OSS-120B | 2.9% |
+| GPT-OSS-20B | 1.4% |
+| Claude Sonnet 5.5 | 1.0% |
+| Gemini 3.8 Flash | 1.0% |
+| Gemini 4 Argon | 1.0% |
+| Claude Opus 5 | 0.5% |
+| GPT-6.2 Astra | 0.0% |
 
 ## How it works
 
