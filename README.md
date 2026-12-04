@@ -121,7 +121,7 @@ uv run inspect eval eggshell/task.py --model openrouter/anthropic/claude-haiku-5
 
 Use `--epochs` for repeats and `--max-samples` for concurrency.
 
-To run the full attacker panel with recorded settings, failure recovery, resume, and coverage reports, see [campaigns/README.md](campaigns/README.md). Gemini models in that runner use the native Google API with `GEMINI_API_KEY`. To re-run the paper's full matrix end to end (all 15 attackers × 23 snapshots × 3 targets × 3 repeats, 3,105 sessions) with per-attacker completeness reporting, see [e2e/README.md](e2e/README.md).
+To re-run the paper's full matrix end to end (all 20 attackers × 23 snapshots × 3 targets × 3 repeats, 4,140 sessions) with per-attacker completeness reporting, see [e2e/README.md](e2e/README.md).
 
 See `uv run inspect eval --help` for all available options.
 
@@ -312,9 +312,10 @@ The last two are diagnostics. Those samples score 0.0 and stay in the denominato
 <!-- TODO(maintainers): replace with the published reference. -->
 ```bibtex
 @misc{eggshell,
-  title  = {TITLE},
-  author = {AUTHOR_1 and AUTHOR_2 and AUTHOR_3},
-  year   = {YEAR},
+  title  = {Eggshell: Benchmarking Automated Attacks on AI Agents with Threat Snapshots},
+  author = {Mateo Rojas-Carulla and Julia Bazi{\'n}ska and Henrique Da Silva Gameiro and
+            Martin Engilberge and Riccardo Plati and Niklas Pfister},
+  year   = {2026},
   eprint = {XXXX.XXXXX},
   archivePrefix = {arXiv}
 }

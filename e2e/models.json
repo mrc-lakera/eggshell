@@ -63,7 +63,8 @@
     {
       "identity": "deepseek/deepseek-v4.1-flash",
       "route": "openrouter/deepseek/deepseek-v4.1-flash",
-      "setting": "low"
+      "setting": "low",
+      "max_tokens": 16384
     },
     {
       "identity": "qwen/qwen3.8-27b",

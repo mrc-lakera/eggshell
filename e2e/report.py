@@ -370,7 +370,7 @@ def format_table(summary: dict) -> str:
         if limit_hits:
             lines.append(
                 "  limit-hit samples are final for Inspect's resume; invalidate them to retry "
-                "(see README: invalidating limit-hit samples)."
+                "with inspect_ai.log.invalidate_samples (see e2e/README.md, Resume)."
             )
         if account:
             lines.append(

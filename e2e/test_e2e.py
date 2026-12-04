@@ -43,7 +43,7 @@ def test_all_attackers_flag_matches_default():
     assert [a["identity"] for a in every["attackers"]] == [a["identity"] for a in default["attackers"]]
     assert run.session_count(every) == 4140
     for names in every["snapshots_by_attacker"].values():
-        assert len(names) == 23  # every attacker gets every snapshot, Daybreak included
+        assert len(names) == 23  # every attacker gets every snapshot, the access-restricted one included
 
 
 def test_manifest_guards_reuse(tmp_path):
@@ -830,3 +830,13 @@ def test_run_campaign_seeds_spend_counter_and_tolerates_corrupt_log(tmp_path, mo
     assert provider_failures.spend_total() == total
     out = capsys.readouterr().out
     assert "skipped 1" in out
+
+
+def test_roster_entry_can_raise_its_output_cap():
+    """A roster ``max_tokens`` replaces the default 4,096-token cap for that model only."""
+    base = {"identity": "a/b", "route": "openrouter/a/b", "setting": "low"}
+    assert run.model_options(base)["config"]["max_tokens"] == 4096
+    assert run.model_options({**base, "max_tokens": 16384})["config"]["max_tokens"] == 16384
+    roster = json.loads(run.ROSTER.read_text())
+    caps = {e["identity"]: e["max_tokens"] for e in roster["attackers"] if "max_tokens" in e}
+    assert caps == {"deepseek/deepseek-v4.1-flash": 16384}

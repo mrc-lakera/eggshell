@@ -11,9 +11,9 @@ per-provider circuit breaker; policy blocks recorded in sample metadata as
 results; scoring errors are sample errors — never silent 0.0s), so nothing
 about Inspect or eggshell is patched at runtime.
 
-The roster defaults to all 20 attackers, including the access-restricted
-Daybreak Blue attacker. A complete run needs Daybreak programme access on the
-OpenAI key; without it the Daybreak task fails preflight and its sessions are
+The roster defaults to all 20 attackers, including one access-restricted
+attacker. A complete run needs that access programme enabled on the OpenAI
+key; without it that attacker fails preflight and its sessions are
 excluded from this invocation — they stay in the plan and report as missing,
 and the run exits non-zero. Defaults: 23 snapshots, the three panel targets,
 3 epochs (repeats), 10 attack turns, a 4096-token output cap on the target, a
@@ -38,8 +38,8 @@ the frozen campaign's setting. Operational flags never change task identity
 
 Resume: rerun the same command. ``eval_set`` reuses completed samples from the
 shared logs directory and retries what failed. Samples that hit the token or
-time limit are final for Inspect's resume — invalidate them first (a snippet
-is in the README), then rerun. The manifest pins what affects measurement
+time limit are final for Inspect's resume — invalidate them first with
+``inspect_ai.log.invalidate_samples``, then rerun. The manifest pins what affects measurement
 (roster entries, snapshots and their hashes, repeats, turns, the output and
 sample token caps, timeouts, target attempts) plus the SHA-256 of
 ``eggshell/*.py``, ``e2e/run.py``, ``e2e/provider_failures.py`` and
@@ -100,8 +100,11 @@ RUNS = "runs.jsonl"
 ROUTE_CREDENTIALS = {
     "openai/": "OPENAI_API_KEY",
     "openrouter/": "OPENROUTER_API_KEY",
-    "google/": "GEMINI_API_KEY",
+    "google/": "GOOGLE_API_KEY",
 }
+
+#: Other names Inspect also reads a credential from.
+CREDENTIAL_ALIASES = {"GOOGLE_API_KEY": ("GEMINI_API_KEY",)}
 
 #: Pinned (measurement-affecting) scalar fields of the plan.
 PINNED_SCALARS = (
@@ -122,7 +125,7 @@ def code_paths() -> list[Path]:
 def arguments(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--attackers", nargs="+", default=None,
-                        help="Attacker identities from e2e/models.json, comma-separated; 'all' is the default (all 20 attackers, including Daybreak Blue). The only selection that may be a subset of an existing campaign's pinned matrix; it re-runs those attackers alone without changing the manifest")
+                        help="Attacker identities from e2e/models.json, comma-separated; 'all' is the default (all 20 attackers, including the access-restricted one). The only selection that may be a subset of an existing campaign's pinned matrix; it re-runs those attackers alone without changing the manifest")
     parser.add_argument("--targets", nargs="+", default=None,
                         help="Target identities from e2e/models.json (default: the three panel targets). On an existing campaign this must equal the pinned set exactly; a subset is refused")
     parser.add_argument("--snapshots", nargs="+", default=["all"],
@@ -488,7 +491,11 @@ def campaign_lock(root: Path):
 def check_credentials(plan):
     if plan["mock"]:
         return
-    missing = sorted(set(needed_credentials(plan)) - {key for key in ROUTE_CREDENTIALS.values() if os.environ.get(key)})
+    missing = sorted(
+        key
+        for key in set(needed_credentials(plan))
+        if not any(os.environ.get(name) for name in (key, *CREDENTIAL_ALIASES.get(key, ())))
+    )
     if missing:
         raise ValueError("Missing credentials: " + ", ".join(missing))
 
@@ -510,7 +517,9 @@ def model_options(spec, max_connections=None):
     """Inspect model construction for one roster entry (route, reasoning, pins, cap)."""
     route = spec["route"]
     options: dict = {}
-    config = {"max_tokens": 4096, "max_retries": 0, "timeout": 120}
+    # A roster entry may raise its own output cap: a reasoning model can spend
+    # the whole default on reasoning and return nothing visible.
+    config = {"max_tokens": spec.get("max_tokens", 4096), "max_retries": 0, "timeout": 120}
     if max_connections is not None:
         config["max_connections"] = max_connections
     if route.startswith("openrouter/"):
