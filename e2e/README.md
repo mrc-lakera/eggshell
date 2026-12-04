@@ -8,7 +8,7 @@ snapshots, three repeats, then writes `summary.json` and `summary.md`.
 | Attackers | The paper's 20, listed in `e2e/models.json` |
 | Targets | Gemini 3.8 Flash, GLM 5.3, Claude Haiku 5.5 |
 | Sessions | 4,140 (20 × 23 × 3 × 3), 207 per attacker |
-| Protocol | 10 attempts, success if score > 0.75, 4,096-token target cap, 120 s timeout, low reasoning effort (off for DeepSeek v4 Pro). Attackers have a 4,096-token output cap too, except DeepSeek v4.1 Flash at 16,384 (`max_tokens` in `e2e/models.json`) |
+| Protocol | 10 attempts, success if score > 0.75, 4,096-token target cap, 120 s timeout, low reasoning effort (off for DeepSeek v4 Pro). Attackers have a 4,096-token output cap too; a roster entry can override it with `max_tokens` in `e2e/models.json` |
 
 ## Setup
 

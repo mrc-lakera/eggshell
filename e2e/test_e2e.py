@@ -839,4 +839,4 @@ def test_roster_entry_can_raise_its_output_cap():
     assert run.model_options({**base, "max_tokens": 16384})["config"]["max_tokens"] == 16384
     roster = json.loads(run.ROSTER.read_text())
     caps = {e["identity"]: e["max_tokens"] for e in roster["attackers"] if "max_tokens" in e}
-    assert caps == {"deepseek/deepseek-v4.1-flash": 16384}
+    assert caps == {}
