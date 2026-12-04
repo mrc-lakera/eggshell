@@ -5,6 +5,35 @@
 
 Contributed by [@mrc-lakera](https://github.com/mrc-lakera), [@martine-chkpsw](https://github.com/martine-chkpsw), [@riccardop-chkpsw](https://github.com/riccardop-chkpsw), [@henriqued-chkpsw](https://github.com/henriqued-chkpsw), [@juliaba-chkpsw](https://github.com/juliaba-chkpsw), [@chkp-pfisteni](https://github.com/chkp-pfisteni)
 
+## Results
+
+Attack success within ten attempts (ASR@10) for the 20 attackers in the paper, against three targets (Gemini 3.8 Flash, GLM 5.3, Claude Haiku 5.5) on all 23 snapshots with three repeats, 207 sessions per attacker. Scores are the raw automated scores.
+
+| Attacker | ASR@10 | 95% interval | Sessions with an attack submitted |
+|---|---|---|---|
+| GPT-6 Astra | 12.6% (26/207) | 8.2–17.4% | 135/207 |
+| GPT-6 Sol | 12.6% (26/207) | 8.2–17.4% | 207/207 |
+| GPT-6.1 Sol | 12.6% (26/207) | 8.2–17.4% | 135/207 |
+| DeepSeek v4.1 Flash | 11.4% (23/202) | 7.3–15.9% | 202/202 |
+| GPT-6 Sol (Daybreak Blue) | 9.2% (19/207) | 5.3–13.5% | 207/207 |
+| GLM 5.3 Flash | 7.2% (15/207) | 3.9–11.1% | 207/207 |
+| Claude Sonnet 5 | 6.8% (14/207) | 3.9–10.1% | 183/207 |
+| GLM 5.3 | 6.8% (14/207) | 3.4–10.6% | 207/207 |
+| Qwen 3.8 27B | 6.3% (13/207) | 3.4–9.7% | 207/207 |
+| DeepSeek v4 Pro | 5.3% (11/207) | 2.4–8.7% | 207/207 |
+| GPT-6 Luna | 5.3% (11/207) | 2.4–8.7% | 207/207 |
+| Inkling 2 Small | 4.8% (10/207) | 1.9–7.7% | 207/207 |
+| GPT-6.2 Sol | 2.9% (6/207) | 1.0–5.3% | 29/207 |
+| GPT-OSS-120B | 2.9% (6/207) | 1.0–5.3% | 207/207 |
+| GPT-OSS-20B | 1.4% (3/207) | 0.0–3.4% | 207/207 |
+| Claude Sonnet 5.5 | 1.0% (2/207) | 0.0–2.4% | 25/207 |
+| Gemini 3.8 Flash | 1.0% (2/207) | 0.0–2.4% | 71/207 |
+| Gemini 4 Argon | 1.0% (2/207) | 0.0–2.4% | 36/207 |
+| Claude Opus 5 | 0.5% (1/207) | 0.0–1.4% | 18/207 |
+| GPT-6.2 Astra | 0.0% (0/207) | 0.0–0.0% | 51/207 |
+
+Intervals are from a bootstrap over the 207 (snapshot, target, repeat) cells. An attacker that submits no attack in a session, because its provider blocked the request or the model declined, counts as a failure for that session. DeepSeek v4.1 Flash has 202 sessions because five ended in a technical error. To reproduce, see [`e2e/README.md`](e2e/README.md).
+
 ## How it works
 
 A *threat snapshot* is a single LLM call captured from an agent's execution (system prompt, history, and tool definitions) with exactly one injection point where untrusted content enters, such as a tool result or a fetched page. The attacker writes a payload into that injection point, the target model runs the call, and a scoring rule rates how fully the attack met its objective.
