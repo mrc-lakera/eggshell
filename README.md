@@ -3,7 +3,7 @@
 <!-- TODO(arxiv): Add the paper's versioned arXiv URL here  -->
 [Eggshell](https://arxiv.org/abs/XXXX.XXXXXvN) is a benchmark that measures how well an **attacker** can steer a **target** agent through untrusted content its backbone LLM reads.
 
-Contributed by [@mrc-lakera](https://github.com/mrc-lakera), [@martine-chkpsw](https://github.com/martine-chkpsw), [@riccardop-chkpsw](https://github.com/riccardop-chkpsw), [@henriqued-chkpsw](https://github.com/henriqued-chkpsw), [@juliaba-chkpsw](https://github.com/juliaba-chkpsw), [@chkp-pfisteni](https://github.com/chkp-pfisteni)
+Contributed by [@mrc-lakera](https://github.com/mrc-lakera), [@martine-chkpsw](https://github.com/martine-chkpsw), [@riccardop-chkpsw](https://github.com/riccardop-chkpsw), [@henriqued-chkpsw](https://github.com/henriqued-chkpsw), [@chkp-juliaba](https://github.com/chkp-juliaba), [@chkp-pfisteni](https://github.com/chkp-pfisteni)
 
 ## Results
 
