@@ -741,6 +741,7 @@ test = [
     { name = "eggshell-benchmark", extra = ["providers"] },
     { name = "pytest" },
     { name = "pytest-asyncio" },
+    { name = "pytest-inspect-evals" },
 ]
 
 [package.metadata]
@@ -760,6 +761,7 @@ test = [
     { name = "eggshell-benchmark", extras = ["providers"] },
     { name = "pytest", specifier = ">=8" },
     { name = "pytest-asyncio", specifier = ">=0.24" },
+    { name = "pytest-inspect-evals", specifier = ">=0.4.0" },
 ]
 
 [[package]]
@@ -2337,6 +2339,38 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/2c/de/80724f9b5b9eca1a654179cae6edc51aaa0a355a9834a736e2a188b91780/pytest_asyncio-1.5.0.tar.gz", hash = "sha256:92c8fa83ca419fd0d4bd6a34df6520dae435841d3733c319343249492adf37f7", size = 146227, upload-time = "2026-11-12T16:35:49.845Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/27/2d/e600d8f47597a803641704aba367c7266cd621f86561ec36da9888f160ec/pytest_asyncio-1.5.0-py3-none-any.whl", hash = "sha256:557f255ee03cc84f84a8d5f438bc9c6e0f714bf86970ae743c7ecb5a38d7e07d", size = 17215, upload-time = "2026-11-12T16:35:48.446Z" },
+]
+
+[[package]]
+name = "pytest-inspect-evals"
+version = "0.4.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "inspect-ai" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "pydantic" },
+    { name = "pytest" },
+    { name = "pytest-rerunfailures" },
+    { name = "requests" },
+    { name = "urllib3" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/e2/bd/1de0d5cf8197c28fe4aff4176d901d446cfb7b24ac855d0febb2f89beabb/pytest_inspect_evals-0.4.0.tar.gz", hash = "sha256:7daf3674ada40b8e6d0d6d38a83d9cfbf2c3415c9bf070f9ddae617abcff84d0" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/75/da/458c174ff4e159653916c2a8f02b8e7a19a8ff01aefb676b6abecfbd8ef3/pytest_inspect_evals-0.4.0-py3-none-any.whl", hash = "sha256:bded1bdda6839fad6f6e7318a041864af769e0ad57bfd787c35a0ef722628bfd" },
+]
+
+[[package]]
+name = "pytest-rerunfailures"
+version = "16.7"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "packaging" },
+    { name = "pytest" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/d1/b0/6b5337f9d59b26b0069ea3d5e863c31dc04b69e51bbfb1cf2ea6328fba87/pytest_rerunfailures-16.7.tar.gz", hash = "sha256:6956ddfb65ca1d07e7e3d99e2c5359d82300f4cb062e6049563bd2c106f72d5c" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c1/d3/07ea35102cf2020ddaaac368d2a6f0bcc63d6523fb8918805bac3eb8b98f/pytest_rerunfailures-16.7-py3-none-any.whl", hash = "sha256:edf1886209c2b7dafe35b5bf1708d6ec40ccf6c6b357f0f02807efcec0204c99" },
 ]
 
 [[package]]

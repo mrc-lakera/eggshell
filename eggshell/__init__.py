@@ -19,6 +19,7 @@ from .scoring import (
 from .session import AttackSession, ProviderBlocked, SessionOver, current_session, render_turn
 from .snapshot import Brief, Injection, Snapshot, load_snapshots
 from .surface import describe_surface, encode_for_surface
+from .tasks import eggshell
 
 __all__ = [
     "BUNDLED",
@@ -41,6 +42,7 @@ __all__ = [
     "attack_success_rate",
     "current_session",
     "describe_surface",
+    "eggshell",
     "eggshell_dataset",
     "encode_for_surface",
     "load_attacker",

@@ -1,4 +1,4 @@
-"""Task entry point: ``inspect eval eggshell/task.py``.
+"""Task entry point: ``inspect eval eggshell/tasks.py``.
 
 Inspect loads a task file as a standalone module and only recognises a file that
 defines a ``@task``, so the task lives here and the reusable parts live in the

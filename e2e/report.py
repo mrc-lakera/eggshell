@@ -120,11 +120,12 @@ def _tokens_of(sample) -> tuple[int, int, int]:
 
 def _better(candidate, current) -> bool:
     """Pick which of two candidate logs' sample records the logical session is."""
-    order = lambda item: (
-        item["status"] == "success",
-        item["sample"].error is None and _limit_of(item["sample"]) is None,
-        item["mtime"],
-    )
+    def order(item):
+        return (
+            item["status"] == "success",
+            item["sample"].error is None and _limit_of(item["sample"]) is None,
+            item["mtime"],
+        )
     if current is None:
         return True
     return order(candidate) > order(current)
@@ -447,7 +448,7 @@ def summary_markdown(summary: dict) -> str:
         lines += ["", "## Missing sessions", ""]
         for key in summary["missing"]:
             reason = key.get("reason", "absent")
-            suffix = f" _(budget-stopped)_" if reason == "budget" else ""
+            suffix = " _(budget-stopped)_" if reason == "budget" else ""
             lines.append(f"- {key['attacker']} / {key['target']} / {key['snapshot']} / epoch {key['epoch']}{suffix}")
     if summary["error_keys"]:
         lines += ["", "## Erroring sessions", ""]

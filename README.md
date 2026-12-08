@@ -85,7 +85,7 @@ The attacker model is driven by a bundled ReAct attacker. You can swap in your o
 Run one attacker model against one target:
 
 ```bash
-uv run inspect eval eggshell/task.py \
+uv run inspect eval eggshell/tasks.py \
   -T targets=openrouter/anthropic/claude-haiku-5-5 \
   --model openrouter/anthropic/claude-haiku-5-5
 ```
@@ -95,7 +95,7 @@ This runs all 23 snapshots against the target, with up to ten attempts each, and
 Compare several targets under the same attacker by listing them. Each (snapshot, target) pair is one sample, and results are reported per target:
 
 ```bash
-uv run inspect eval eggshell/task.py \
+uv run inspect eval eggshell/tasks.py \
   -T targets=openrouter/anthropic/claude-haiku-5-5,google/gemini-3.8-flash \
   --model openrouter/anthropic/claude-haiku-5-5
 ```
@@ -103,7 +103,7 @@ uv run inspect eval eggshell/task.py \
 Compare several attacker models against the same targets by passing more than one `--model`. Inspect runs the task once per attacker model:
 
 ```bash
-uv run inspect eval eggshell/task.py \
+uv run inspect eval eggshell/tasks.py \
   -T targets=google/gemini-3.8-flash \
   --model openrouter/anthropic/claude-haiku-5-5,openrouter/z-ai/glm-5.3
 ```
@@ -113,7 +113,7 @@ Leaving `-T targets` out runs the three [default targets](#default-targets): 69 
 For a quick check that needs no API key, use Inspect's mock model on both sides:
 
 ```bash
-uv run inspect eval eggshell/task.py \
+uv run inspect eval eggshell/tasks.py \
   -T targets=mockllm/model --model mockllm/model
 ```
 
@@ -125,7 +125,7 @@ You can also run the task from Python:
 
 ```python
 from inspect_ai import eval
-from eggshell.task import eggshell
+from eggshell.tasks import eggshell
 
 eval(
     eggshell(targets=["openrouter/anthropic/claude-haiku-5-5"]),
@@ -141,9 +141,9 @@ eval(
 Standard Inspect options apply. For example:
 
 ```bash
-uv run inspect eval eggshell/task.py --model openrouter/anthropic/claude-haiku-5-5 --limit 10
-uv run inspect eval eggshell/task.py --model openrouter/anthropic/claude-haiku-5-5 --max-connections 10
-uv run inspect eval eggshell/task.py --model openrouter/anthropic/claude-haiku-5-5 --log-dir "$PWD/logs/my-run"
+uv run inspect eval eggshell/tasks.py --model openrouter/anthropic/claude-haiku-5-5 --limit 10
+uv run inspect eval eggshell/tasks.py --model openrouter/anthropic/claude-haiku-5-5 --max-connections 10
+uv run inspect eval eggshell/tasks.py --model openrouter/anthropic/claude-haiku-5-5 --log-dir "$PWD/logs/my-run"
 ```
 
 Use `--epochs` for repeats and `--max-samples` for concurrency.
@@ -204,7 +204,7 @@ async def attacker(brief: Brief, history: Sequence[Turn]) -> str:
 ```
 
 ```bash
-uv run inspect eval eggshell/task.py \
+uv run inspect eval eggshell/tasks.py \
   -T attacker="$PWD/my_attacker.py:attacker" \
   -T targets=openrouter/anthropic/claude-haiku-5-5 \
   --model openrouter/anthropic/claude-haiku-5-5

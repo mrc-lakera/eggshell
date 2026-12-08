@@ -11,6 +11,9 @@ dependencies = [
     "pydantic>=2.0,<3",
 ]
 
+[project.entry-points.inspect_ai]
+eggshell = "eggshell"
+
 [project.optional-dependencies]
 # Provider SDKs Inspect needs for the default targets beyond OpenAI/OpenRouter.
 # inspect-ai 0.3.280 instantiates MessageParam(...), which only works while
@@ -29,7 +32,17 @@ only-include = ["eggshell", "tests", "README.md", "LICENSE", "pyproject.toml"]
 packages = ["eggshell"]
 
 [dependency-groups]
-test = ["pytest>=8", "pytest-asyncio>=0.24", "eggshell-benchmark[providers]"]
+test = [
+    "pytest>=8",
+    "pytest-asyncio>=0.24",
+    "pytest-inspect-evals>=0.4.0",
+    "eggshell-benchmark[providers]",
+]
+
+[tool.ruff.lint]
+# Preview mode is required: PLW1514 (unspecified-encoding) is a preview rule.
+extend-select = ["PLW1514"]
+preview = true
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

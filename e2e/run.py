@@ -384,7 +384,7 @@ def resolve_execution_plan(root: Path, plan: dict):
 
 def _atomic_write(path: Path, data) -> None:
     payload = json.dumps(data, indent=2, sort_keys=True) + "\n"
-    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, prefix=f".{path.name}-", delete=False) as stream:
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, prefix=f".{path.name}-", delete=False) as stream:
         temporary = Path(stream.name)
         try:
             stream.write(payload)
@@ -475,7 +475,7 @@ def campaign_lock(root: Path):
     """Exclusive lock for the duration of a campaign run."""
     root.parent.mkdir(parents=True, exist_ok=True)
     lock_path = root.parent / f".{root.name}.lock"
-    with lock_path.open("a") as lock:
+    with lock_path.open("a", encoding="utf-8") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
@@ -689,7 +689,7 @@ def run_campaign(args, plan, paths, root: Path, target_factory=target_factory) -
     from inspect_ai import eval_set
     from inspect_ai import task_with
 
-    from eggshell.task import eggshell
+    from eggshell.tasks import eggshell
 
     from e2e import provider_failures
 

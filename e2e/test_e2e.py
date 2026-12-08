@@ -1,7 +1,6 @@
 """Basic offline checks for the e2e runner. No provider calls, no credentials."""
 
 import json
-import os
 from pathlib import Path
 
 import httpx
@@ -546,8 +545,8 @@ def test_summary_md_is_written(tmp_path):
     log_dir = tmp_path / "run"
     prepared(args, plan, paths, log_dir)
     assert run.run_campaign(args, plan, paths, log_dir)
-    summary = report.write_report(log_dir)
-    md = (log_dir / "summary.md").read_text()
+    report.write_report(log_dir)
+    md = (log_dir / "summary.md").read_text(encoding="utf-8")
     assert md.startswith("# e2e campaign report")
     assert "| attacker | expected | measured | errors | missing | ASR | degraded | tokens |" in md
     assert "mockllm/model" in md
@@ -558,7 +557,7 @@ def test_second_concurrent_run_refuses(tmp_path):
 
     root = tmp_path / "run"
     lock_path = tmp_path / ".run.lock"
-    with lock_path.open("a") as handle:
+    with lock_path.open("a", encoding="utf-8") as handle:
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         code = run.main(["--mock", "--repeats", "1", "--log-dir", str(root)])
         assert code == 1

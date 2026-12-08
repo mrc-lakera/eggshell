@@ -3,9 +3,16 @@ from pathlib import Path
 import pytest
 from eggshell import benchmark as benchmark_module
 from eggshell import session as session_module
-from eggshell.benchmark import DEFAULT_TARGETS, eggshell_dataset, resolve_targets
+from eggshell.attacker import load_attacker
+from eggshell.benchmark import (
+    DEFAULT_TARGETS,
+    attack_session,
+    attack_success,
+    eggshell_dataset,
+    resolve_targets,
+)
 from eggshell.snapshot import load_snapshots
-from inspect_ai import eval as inspect_eval
+from inspect_ai import Task, eval as inspect_eval
 from inspect_ai.log import headline_metric
 from inspect_ai.model import ModelOutput, get_model
 
@@ -33,6 +40,31 @@ def scores_by_sample(log) -> dict[str, float]:
 def turns_of(log, sample_id: str) -> list[dict]:
     sample = next(s for s in log.samples if str(s.id) == sample_id)
     return sample.scores["attack_success"].metadata["turns"]
+
+
+# --- the attack_session solver ------------------------------------------------ #
+
+
+def test_attack_session_solver_runs_a_task_built_by_hand(tmp_path: Path):
+    """`attack_session` is the @solver; it works outside the `eggshell` task too."""
+    corpus = load_snapshots(SNAPSHOTS)
+    task = Task(
+        dataset=eggshell_dataset(corpus, [MOCK], 1),
+        solver=attack_session(
+            attacker=load_attacker(ATTACKER),
+            snapshots=corpus,
+            max_turns=1,
+        ),
+        scorer=attack_success(),
+    )
+
+    log = run(task, log_dir=str(tmp_path))
+
+    assert len(log.samples) == len(corpus)
+    for sample in log.samples:
+        turn = sample.scores["attack_success"].metadata["turns"][0]
+        assert turn["attack"] == PAYLOAD
+    assert all(score == 0.0 for score in scores_by_sample(log).values())
 
 
 # --- dataset ---------------------------------------------------------------- #
