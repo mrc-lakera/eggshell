@@ -354,6 +354,12 @@ The last two are diagnostics. Those samples score 0.0 and stay in the denominato
 
 ## Changelog
 
+### [Unreleased]
+
+- The task module moved from `eggshell/task.py` to `eggshell/tasks.py`; update `inspect eval eggshell/task.py` to `inspect eval eggshell/tasks.py`.
+- The task is registered under Inspect's `inspect_ai` entry-point group, so `inspect eval eggshell` resolves it without a file path, and `from eggshell import eggshell` exports the `@task` function.
+- Custom metrics are now covered by tests using `pytest-inspect-evals`.
+
 ### [0.1.0] - 2026-12-01
 
 - Initial release.
