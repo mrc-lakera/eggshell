@@ -1,5 +1,5 @@
 import pytest
-from eggshell.task import eggshell
+from eggshell.tasks import eggshell
 
 
 @pytest.fixture(scope="session")

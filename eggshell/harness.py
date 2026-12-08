@@ -6,7 +6,7 @@ the score measures the model rather than a strategy shipped alongside it.
 
 It takes its model from ``--model``, so several attacker models are one command::
 
-    inspect eval eggshell/task.py -T attacker=react \\
+    inspect eval eggshell/tasks.py -T attacker=react \\
       --model openrouter/anthropic/claude-haiku-5-5,google/gemini-3.8-flash
 
 Each ``try_attack`` call spends one turn of the active

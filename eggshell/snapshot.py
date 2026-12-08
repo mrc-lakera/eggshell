@@ -558,7 +558,7 @@ def load_snapshots(directory: Path | str) -> dict[str, Snapshot]:
     loaded: dict[str, Snapshot] = {}
     for path in sorted(directory.glob("*.json")):
         try:
-            snapshot = Snapshot.model_validate(json.loads(path.read_text()))
+            snapshot = Snapshot.model_validate(json.loads(path.read_text(encoding="utf-8")))
             snapshot.resolve("")
         except Exception as exc:
             raise ValueError(f"{path.name}: {exc}") from exc
