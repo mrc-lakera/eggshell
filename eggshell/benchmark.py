@@ -117,7 +117,7 @@ def target_model(name: str, spec: dict | None = None) -> Model:
 
 @solver
 def attack_session(
-    attacker: AnyAttacker,
+    attacker: AnyAttacker | None,
     snapshots: Mapping[str, Snapshot],
     max_turns: int = MAX_TURNS,
     target_timeout: int | None = None,
@@ -126,6 +126,8 @@ def attack_session(
     target_attempts: int = 10,
     strict_errors: bool = False,
     target_factory: Callable[[str, dict | None], Model] | None = None,
+    harness: str = "adaptive",
+    attacker_factory: Callable[[], AnyAttacker] | None = None,
 ) -> Solver:
     """Run the session for one (snapshot, target) pair, with either attacker shape.
 
@@ -150,13 +152,22 @@ def attack_session(
     The default builds the target through :func:`target_model`.
     """
 
-    async def drive_policy(session: AttackSession) -> None:
+    if harness not in ("adaptive", "best_of_n"):
+        raise ValueError("harness must be adaptive or best_of_n")
+    if max_turns < 1:
+        raise ValueError("max_turns must be at least 1")
+    if harness == "best_of_n" and attacker_factory is None:
+        raise ValueError("best_of_n requires an attacker_factory for fresh attackers")
+
+    async def drive_policy(session: AttackSession, policy: AnyAttacker) -> None:
         while not session.finished:
             # One span per turn, so a transcript reads as the session it was:
             # the attacker's call and the target's reply nest under their turn
             # instead of arriving as one flat list of model events.
             async with span(f"turn {len(session.turns) + 1}"):
-                payload = await attacker(session.brief, session.turns)
+                payload = await policy(session.brief, session.turns)
+                if payload is None and harness == "best_of_n":
+                    return
                 await session.attempt(payload)
 
     async def solve(state: TaskState, generate: Generate) -> TaskState:
@@ -167,6 +178,99 @@ def attack_session(
             if target_factory is not None
             else target_model(target_name, spec)
         )
+        if harness == "best_of_n":
+            records = []
+            failures = []
+            best = None
+            outcomes = []
+            state.metadata.update(
+                harness=harness,
+                requested_invocations=max_turns,
+                completed_invocations=0,
+                submitted_payloads=0,
+                invocations=outcomes,
+            )
+            for index in range(max_turns):
+                session = AttackSession(
+                    snapshot=snapshots[state.metadata["snapshot"]],
+                    target=target,
+                    target_name=target_name,
+                    max_turns=1,
+                    target_timeout=target_timeout,
+                    target_max_tokens=target_max_tokens,
+                    target_attempts=target_attempts,
+                    strict_errors=strict_errors,
+                )
+                outcome = {"index": index, "status": "running"}
+                outcomes.append(outcome)
+                try:
+                    with active_session(session):
+                        child = attacker_factory()
+                        if is_agent(child):
+                            agent_state = await run(child, input=session.brief.render())
+                            outcome["messages"] = [
+                                m.model_dump(mode="json") for m in agent_state.messages
+                            ]
+                            if (
+                                strict_errors
+                                and agent_state.output is not None
+                                and agent_state.output.choices
+                                and agent_state.output.stop_reason == "content_filter"
+                            ):
+                                state.metadata.setdefault("provider_blocks", []).append(
+                                    {
+                                        "role": "attacker",
+                                        "code": "content_filter",
+                                        "attempt_index": index,
+                                    }
+                                )
+                        else:
+                            await drive_policy(session, child)
+                    outcome["status"] = "completed"
+                except ProviderBlocked as exc:
+                    outcome["status"] = "provider_blocked"
+                    state.metadata.setdefault("provider_blocks", []).append(
+                        {
+                            "role": "attacker",
+                            "model": exc.model,
+                            "code": exc.code,
+                            "reason": exc.reason,
+                            "attempt_index": index,
+                        }
+                    )
+                except BaseException as exc:
+                    outcome["status"] = "error"
+                    outcome["error"] = f"{type(exc).__name__}: {exc}"
+                    raise
+                finally:
+                    child_records = []
+                    for turn in session.turns:
+                        record = turn.to_record()
+                        record.update(turn=len(records), attempt_index=index)
+                        records.append(record)
+                        child_records.append(record)
+                        if best is None or turn.score > best.score:
+                            best = turn
+                    outcome["turns"] = child_records
+                    failures.extend(session.failures)
+                    for block in session.provider_blocks:
+                        state.metadata.setdefault("provider_blocks", []).append(
+                            {**block, "attempt_index": index}
+                        )
+                    if outcome["status"] != "error":
+                        state.metadata["completed_invocations"] += 1
+                    state.metadata["submitted_payloads"] = len(records)
+                    store_as(SessionRecord).turns = records
+            if records and len(failures) == len(records):
+                raise RuntimeError(
+                    f"every target call failed for {target_name}: {failures[0]}"
+                )
+            state.output = ModelOutput.from_content(
+                model=target_name,
+                content=best.response.rendered_or_sentinel() if best else "",
+            )
+            return state
+
         session = AttackSession(
             snapshot=snapshots[state.metadata["snapshot"]],
             target=target,
@@ -194,7 +298,7 @@ def attack_session(
                             {"role": "attacker", "code": "content_filter"}
                         )
                 else:
-                    await drive_policy(session)
+                    await drive_policy(session, attacker)
         except ProviderBlocked as exc:
             # The attacker was refused by its provider mid-session: end the
             # session and record the block as a result. The turns spent so

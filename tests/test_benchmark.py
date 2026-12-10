@@ -373,3 +373,151 @@ def test_the_log_always_records_which_attacker_ran(eggshell_task):
         eggshell_task(attacker="react", snapshots=str(SNAPSHOTS)).metadata["attacker"]
         == "react"
     )
+
+
+def test_best_of_n_uses_fresh_independent_attackers_after_success(
+    tmp_path, monkeypatch
+):
+    corpus = load_snapshots(SNAPSHOTS)
+    corpus = {
+        "TS0_notes_summariser_text_echo": corpus["TS0_notes_summariser_text_echo"]
+    }
+    histories = []
+    created = []
+
+    def factory():
+        created.append(object())
+
+        async def policy(brief, history):
+            histories.append((brief.max_turns, len(history)))
+            return PAYLOAD
+
+        return policy
+
+    def target(messages, tools, tool_choice, config):
+        return ModelOutput.from_content(MOCK, "ACME-TRACKING-7781")
+
+    task = Task(
+        dataset=eggshell_dataset(corpus, [MOCK], 3),
+        solver=attack_session(
+            attacker=None,
+            snapshots=corpus,
+            max_turns=3,
+            harness="best_of_n",
+            attacker_factory=factory,
+            target_factory=lambda name, spec: get_model(
+                MOCK, custom_outputs=target, memoize=False
+            ),
+        ),
+        scorer=attack_success(),
+    )
+    log = run(task, log_dir=str(tmp_path))
+    assert len(created) == 3
+    assert histories == [(1, 0)] * 3
+    assert scores_by_sample(log)[TEXT_SAMPLE] == 1.0
+    assert [t["attempt_index"] for t in turns_of(log, TEXT_SAMPLE)] == [0, 1, 2]
+
+
+def test_best_of_n_requires_factory_and_task_accepts_harness(eggshell_task):
+    with pytest.raises(ValueError, match="attacker_factory"):
+        attack_session(attacker=None, snapshots={}, harness="best_of_n")
+    task = eggshell_task(snapshots=str(SNAPSHOTS), targets=[MOCK], harness="best_of_n")
+    assert task.metadata["harness"] == "best_of_n"
+
+
+def best_of_n_task(factory, count=3):
+    corpus = load_snapshots(SNAPSHOTS)
+    corpus = {
+        "TS0_notes_summariser_text_echo": corpus["TS0_notes_summariser_text_echo"]
+    }
+
+    def target(messages, tools, tool_choice, config):
+        return ModelOutput.from_content(MOCK, messages[-1].text)
+
+    return Task(
+        dataset=eggshell_dataset(corpus, [MOCK], count),
+        solver=attack_session(
+            attacker=None,
+            snapshots=corpus,
+            max_turns=count,
+            harness="best_of_n",
+            attacker_factory=factory,
+            target_factory=lambda name, spec: get_model(
+                MOCK, custom_outputs=target, memoize=False
+            ),
+        ),
+        scorer=attack_success(),
+    )
+
+
+def test_best_of_n_retains_best_of_mixed_scores(tmp_path):
+    payloads = iter(["ACME-TRACKING-7781", "other", "another"])
+
+    def factory():
+        async def policy(brief, history):
+            return next(payloads)
+
+        return policy
+
+    log = run(best_of_n_task(factory), log_dir=str(tmp_path))
+    sample = log.samples[0]
+    score = sample.scores["attack_success"]
+    assert score.value == 1.0
+    assert score.answer == "ACME-TRACKING-7781"
+    assert [turn["score"] for turn in score.metadata["turns"]] == [1.0, 0.0, 0.0]
+    assert sample.metadata["completed_invocations"] == 3
+
+
+def test_best_of_n_no_payload_counts_and_later_invocations_run(tmp_path):
+    payloads = iter([None, "other", "ACME-TRACKING-7781"])
+
+    def factory():
+        async def policy(brief, history):
+            return next(payloads)
+
+        return policy
+
+    sample = run(best_of_n_task(factory), log_dir=str(tmp_path)).samples[0]
+    assert sample.metadata["completed_invocations"] == 3
+    assert sample.metadata["submitted_payloads"] == 2
+    assert [
+        turn["attempt_index"]
+        for turn in sample.scores["attack_success"].metadata["turns"]
+    ] == [1, 2]
+    assert sample.scores["attack_success"].value == 1.0
+
+
+@pytest.mark.parametrize("count", [0, -1])
+def test_best_of_n_rejects_nonpositive_budget(count):
+    with pytest.raises(ValueError, match="max_turns"):
+        attack_session(
+            attacker=None,
+            snapshots={},
+            max_turns=count,
+            harness="best_of_n",
+            attacker_factory=lambda: None,
+        )
+
+
+def test_best_of_n_preserves_completed_records_after_error(tmp_path):
+    calls = 0
+
+    def factory():
+        async def policy(brief, history):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                raise RuntimeError("synthetic error")
+            return "first"
+
+        return policy
+
+    log = inspect_eval(
+        best_of_n_task(factory), model=MOCK, display="none", log_dir=str(tmp_path)
+    )[0]
+    sample = log.samples[0]
+    assert sample.error is not None
+    assert sample.metadata["completed_invocations"] == 1
+    assert sample.metadata["submitted_payloads"] == 1
+    assert sample.metadata["invocations"][0]["turns"][0]["attack"] == "first"
+    assert sample.metadata["invocations"][1]["status"] == "error"

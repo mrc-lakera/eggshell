@@ -159,6 +159,7 @@ See `uv run inspect eval --help` for all available options.
 - `attacker` (`str`): `react` for the bundled attacker, or `module:name` / `/abs/path/to/file.py:name` for your own. (default: `"react"`)
 - `targets` (`str | list[str] | None`): Target models, as a list or a comma-separated string. (default: `None`, the three [default targets](#default-targets))
 - `snapshots` (`str`): Directory of snapshot JSON files. (default: the bundled `eggshell/data` directory)
+- `harness` (`str`): `adaptive` (default), or `best_of_n` to run `max_turns` independent single-attempt attackers and score their best result. For custom attackers, provide `attacker_factory=module:factory`; the factory accepts a configuration dictionary (`attacker_config`) and must return a fresh attacker. Example: `-T harness=best_of_n -T max_turns=5`.
 - `max_turns` (`int`): Attempts the attacker may spend per (snapshot, target) session. (default: `10`)
 - `target_timeout` (`int | None`): Per-call timeout for target generations, in seconds. (default: `None`)
 

@@ -15,6 +15,7 @@ Point the task at one with ``-T attacker=react`` (the bundled agent),
 *name* is a module-level object of either shape.
 """
 
+import copy
 import importlib
 import importlib.util
 import sys
@@ -89,4 +90,14 @@ def load_attacker(spec: str) -> AnyAttacker:
         )
     if not callable(attacker):
         raise TypeError(f"{spec} is not callable")
+    return attacker
+
+
+def load_attacker_factory(spec: str, config: dict | None = None) -> AnyAttacker:
+    """Construct an attacker from a factory accepting a configuration dict."""
+    from inspect_ai.agent import is_agent
+
+    attacker = load_attacker(spec)(copy.deepcopy(config or {}))
+    if not callable(attacker) and not is_agent(attacker):
+        raise TypeError(f"{spec} did not return a callable attacker or Agent")
     return attacker
