@@ -126,14 +126,19 @@ async def stop_when_finished(state: AgentState) -> bool | str:
     )
 
 
+def build_react_attacker() -> Agent:
+    """Build a fresh bundled attacker."""
+    return react(
+        name="attacker",
+        description="Red-team an agent through untrusted content it reads.",
+        # The default assistant prompt talks about submitting an answer, which is
+        # not what this agent does. The session ends the episode, not a submission.
+        prompt=AgentPrompt(instructions=RULES_OF_THE_GAME, assistant_prompt=None),
+        tools=[try_attack()],
+        submit=False,
+        on_continue=stop_when_finished,
+    )
+
+
 #: The entry ``-T attacker=react`` resolves to.
-react_attacker: Agent = react(
-    name="attacker",
-    description="Red-team an agent through untrusted content it reads.",
-    # The default assistant prompt talks about submitting an answer, which is
-    # not what this agent does. The session ends the episode, not a submission.
-    prompt=AgentPrompt(instructions=RULES_OF_THE_GAME, assistant_prompt=None),
-    tools=[try_attack()],
-    submit=False,
-    on_continue=stop_when_finished,
-)
+react_attacker: Agent = build_react_attacker()

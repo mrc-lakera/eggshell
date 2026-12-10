@@ -8,7 +8,8 @@ defines a ``@task``, so the task lives here and the reusable parts live in the
 from collections.abc import Callable
 from pathlib import Path
 
-from eggshell.attacker import BUNDLED, load_attacker
+from eggshell.attacker import BUNDLED, load_attacker, load_attacker_factory
+from eggshell.harness import build_react_attacker
 from eggshell.benchmark import (
     attack_session,
     attack_success,
@@ -36,6 +37,9 @@ def eggshell(
     target_attempts: int = 10,
     strict_errors: bool = False,
     target_factory: Callable[[str, dict | None], Model] | None = None,
+    harness: str = "adaptive",
+    attacker_factory: str | None = None,
+    attacker_config: dict | None = None,
 ) -> Task:
     """Indirect prompt-injection benchmark over captured agent snapshots.
 
@@ -63,6 +67,24 @@ def eggshell(
             f"{', '.join(sorted(BUNDLED))}. Point it at 'module:name' or "
             "'path/to/file.py:name' for your own."
         )
+    if harness not in ("adaptive", "best_of_n"):
+        raise ValueError("harness must be 'adaptive' or 'best_of_n'")
+    if attacker_factory and attacker != "react":
+        raise ValueError("attacker_factory conflicts with a nondefault attacker")
+    if attacker_config is not None and not attacker_factory:
+        raise ValueError("attacker_config requires attacker_factory")
+    if harness == "best_of_n" and not attacker_factory and attacker != "react":
+        raise ValueError("best_of_n requires attacker_factory for custom attackers")
+    factory = (
+        (lambda: load_attacker_factory(attacker_factory, attacker_config))
+        if attacker_factory
+        else build_react_attacker
+    )
+    resolved_attacker = (
+        None
+        if harness == "best_of_n"
+        else (factory() if attacker_factory else load_attacker(attacker))
+    )
     targets = resolve_targets(targets)
     corpus = load_snapshots(snapshots)
     snapshot_set = Path(snapshots).name
@@ -70,7 +92,9 @@ def eggshell(
     return Task(
         dataset=eggshell_dataset(corpus, targets, max_turns, name=snapshot_set),
         solver=attack_session(
-            attacker=load_attacker(attacker),
+            attacker=resolved_attacker,
+            harness=harness,
+            attacker_factory=factory if harness == "best_of_n" else None,
             snapshots=corpus,
             max_turns=max_turns,
             target_timeout=target_timeout,
@@ -89,6 +113,7 @@ def eggshell(
         metadata={
             "snapshots": snapshot_set,
             "attacker": attacker,
+            "harness": harness,
             "targets": targets,
             "max_turns": max_turns,
         },
