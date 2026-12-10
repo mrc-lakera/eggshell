@@ -339,12 +339,13 @@ The last two are diagnostics. Those samples score 0.0 and stay in the denominato
 <!-- TODO(maintainers): replace with the published reference. -->
 ```bibtex
 @misc{eggshell,
-  title  = {Eggshell: Benchmarking Automated Attacks on AI Agents with Threat Snapshots},
-  author = {Mateo Rojas-Carulla and Julia Bazi{\'n}ska and Henrique Da Silva Gameiro and
-            Martin Engilberge and Riccardo Plati and Niklas Pfister},
-  year   = {2026},
-  eprint = {XXXX.XXXXX},
-  archivePrefix = {arXiv}
+      title={Eggshell: Benchmarking Automated Attacks on AI Agents with Threat Snapshots}, 
+      author={Mateo Rojas-Carulla and Julia Bazińska and Henrique Da Silva Gameiro and Martin Engilberge and Riccardo Plati and Niklas Pfister},
+      year={2026},
+      eprint={2612.09713},
+      archivePrefix={arXiv},
+      primaryClass={cs.CR},
+      url={https://arxiv.org/abs/2612.09713}, 
 }
 ```
 
