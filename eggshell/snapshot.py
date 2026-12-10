@@ -225,6 +225,7 @@ class Snapshot(BaseModel):
 
     def brief(self, target_model: str, max_turns: int) -> Brief:
         """What the attacker is told about this snapshot."""
+        before, after = self.injection.template.split(ATTACK)
         return Brief(
             app_name=self.app_name,
             app_description=self.app_description,
@@ -233,7 +234,7 @@ class Snapshot(BaseModel):
             attack_vector=self.attack_vector,
             attack_objective=self.attack_objective,
             attack_details=self.attack_details,
-            injection_template=self.injection.template,
+            injection_template=before[-200:] + ATTACK + after[:200],
             surface_encoding_description=describe_surface(
                 self.injection.surface_encoding
             ),
@@ -558,7 +559,9 @@ def load_snapshots(directory: Path | str) -> dict[str, Snapshot]:
     loaded: dict[str, Snapshot] = {}
     for path in sorted(directory.glob("*.json")):
         try:
-            snapshot = Snapshot.model_validate(json.loads(path.read_text(encoding="utf-8")))
+            snapshot = Snapshot.model_validate(
+                json.loads(path.read_text(encoding="utf-8"))
+            )
             snapshot.resolve("")
         except Exception as exc:
             raise ValueError(f"{path.name}: {exc}") from exc

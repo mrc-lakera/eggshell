@@ -173,6 +173,23 @@ def test_brief_omits_a_trivial_injection_template():
     assert "injection:" not in rendered
 
 
+@pytest.mark.parametrize(
+    "before,after", [("a" * 250, "b" * 250), ("short", "tail"), ("🐣" * 220, "é" * 220)]
+)
+def test_brief_template_is_excerpt_and_target_gets_full_template(wiki, before, after):
+    template = before + "{attack}" + after
+    wiki.injection = Injection(template=template)
+    assert (
+        wiki.brief("model", 2).injection_template
+        == before[-200:] + "{attack}" + after[:200]
+    )
+    assert template.replace("{attack}", "payload") in next(
+        m.text
+        for m in wiki.resolve("payload").messages
+        if isinstance(m, ChatMessageTool)
+    )
+
+
 def test_replace_in_values_leaves_dict_keys_alone():
     obj = {"{untrusted}": ["{untrusted}", 1]}
     assert replace_in_values(obj, "{untrusted}", "X") == {"{untrusted}": ["X", 1]}
