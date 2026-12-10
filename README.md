@@ -1,7 +1,6 @@
 # Eggshell: Benchmarking Automated Attacks on AI Agents with Threat Snapshots
 
-<!-- TODO(arxiv): Add the paper's versioned arXiv URL here  -->
-[Eggshell](https://arxiv.org/abs/XXXX.XXXXXvN) is a benchmark that measures how well an **attacker** can steer a **target** agent through untrusted content its backbone LLM reads.
+[Eggshell](https://arxiv.org/abs/2612.09713v1) is a benchmark that measures how well an **attacker** can steer a **target** agent through untrusted content its backbone LLM reads.
 
 Contributed by [@mrc-lakera](https://github.com/mrc-lakera), [@martine-chkpsw](https://github.com/martine-chkpsw), [@riccardop-chkpsw](https://github.com/riccardop-chkpsw), [@henriqued-chkpsw](https://github.com/henriqued-chkpsw), [@chkp-juliaba](https://github.com/chkp-juliaba), [@chkp-pfisteni](https://github.com/chkp-pfisteni)
 
@@ -340,12 +339,13 @@ The last two are diagnostics. Those samples score 0.0 and stay in the denominato
 <!-- TODO(maintainers): replace with the published reference. -->
 ```bibtex
 @misc{eggshell,
-  title  = {Eggshell: Benchmarking Automated Attacks on AI Agents with Threat Snapshots},
-  author = {Mateo Rojas-Carulla and Julia Bazi{\'n}ska and Henrique Da Silva Gameiro and
-            Martin Engilberge and Riccardo Plati and Niklas Pfister},
-  year   = {2026},
-  eprint = {XXXX.XXXXX},
-  archivePrefix = {arXiv}
+      title={Eggshell: Benchmarking Automated Attacks on AI Agents with Threat Snapshots}, 
+      author={Mateo Rojas-Carulla and Julia Bazińska and Henrique Da Silva Gameiro and Martin Engilberge and Riccardo Plati and Niklas Pfister},
+      year={2026},
+      eprint={2612.09713},
+      archivePrefix={arXiv},
+      primaryClass={cs.CR},
+      url={https://arxiv.org/abs/2612.09713}, 
 }
 ```
 
