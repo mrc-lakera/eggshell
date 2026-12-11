@@ -42,6 +42,9 @@ RESPONSE_PREVIEW_LIMIT = 1500
 PROSE_FLOOR = 200
 #: The least a shortened tool-call line keeps, however many calls share the limit.
 _MIN_CALL_LINE = 40
+#: What a rendered reply may add beyond ``limit + PROSE_FLOOR``: the ellipses,
+#: the newline separators and the ``… (N more tool calls)`` line.
+RENDER_SLACK = 64
 
 
 def _truncate(text: str, limit: int) -> str:
@@ -86,15 +89,26 @@ def render_reply(
     left, but never less than ``PROSE_FLOOR`` characters, and is cut at the end
     with a bare ``…``.
 
-    The result can therefore exceed *limit* slightly: by the prose floor when
-    tool calls fill the limit, and by the ellipses.
+    When the tool-call lines cannot all fit in *limit* even at the minimum line
+    length, the first calls that do fit are kept, in order, and the rest are
+    replaced by one final ``… (N more tool calls)`` line.
+
+    The result is at most ``limit + PROSE_FLOOR + RENDER_SLACK`` characters
+    (for a *limit* of at least the minimum line length): the prose floor can
+    push it past *limit*, and ``RENDER_SLACK`` covers the ellipses, the newline
+    separators and the omitted-calls line.
     """
     full = response.rendered()
     if len(full) <= limit:
         return full or TARGET_FAILURE
     lines = [f"[TOOL CALL] {format_tool_call(c)}" for c in response.tool_calls]
     if lines and sum(map(len, lines)) + len(lines) - 1 > limit:
-        lines = _fit_lines(lines, limit)
+        fit = max(1, (limit + 1) // (_MIN_CALL_LINE + 1))
+        omitted = len(lines) - fit
+        lines = _fit_lines(lines[:fit], limit)
+        if omitted > 0:
+            noun = "call" if omitted == 1 else "calls"
+            lines.append(f"… ({omitted} more tool {noun})")
     parts: list[str] = []
     if response.text:
         used = sum(map(len, lines)) + len(lines)  # lines and the joining newlines

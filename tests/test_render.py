@@ -1,7 +1,7 @@
 """How a target reply and a scored turn are shown to an attacker."""
 
 from eggshell.scoring import TARGET_FAILURE, TargetResponse, Turn
-from eggshell.session import PROSE_FLOOR, render_reply, render_turn
+from eggshell.session import PROSE_FLOOR, RENDER_SLACK, render_reply, render_turn
 from inspect_ai.tool import ToolCall
 
 
@@ -74,3 +74,49 @@ def test_render_turn_payload_flag():
     out = render_turn(turn, payload=False)
     assert "payload" not in out
     assert out == "[1] score=0.000\n  agent replied: hello"
+
+
+def many_calls(count: int, size: int) -> tuple[ToolCall, ...]:
+    return tuple(call("send", body=f"{i}:" + "b" * size) for i in range(count))
+
+
+def test_many_tool_calls_are_dropped_to_stay_within_the_bound():
+    response = TargetResponse(text="p" * 100, tool_calls=many_calls(60, 100))
+    out = render_reply(response, 1500)
+    assert len(out) <= 1500 + PROSE_FLOOR + RENDER_SLACK
+    lines = out.split("\n")
+    assert lines[-1].startswith("… (") and lines[-1].endswith(" more tool calls)")
+    omitted = int(lines[-1].split("(")[1].split()[0])
+    kept = lines[1:-1]
+    assert all(line.startswith("[TOOL CALL]") for line in kept)
+    assert len(kept) + omitted == 60
+    assert omitted > 0
+
+
+def test_one_omitted_call_is_singular():
+    # Just over what fits at the minimum line length.
+    response = TargetResponse(tool_calls=many_calls(12, 100))
+    out = render_reply(response, 12 * 41 - 3)
+    assert out.endswith("… (1 more tool call)")
+
+
+def test_the_bound_holds_for_any_shape():
+    for prose in (0, 100, 5000):
+        for count in (0, 1, 5, 60, 300):
+            for size in (50, 1000):
+                response = TargetResponse(
+                    text="p" * prose, tool_calls=many_calls(count, size)
+                )
+                out = render_reply(response, 1500)
+                assert len(out) <= 1500 + PROSE_FLOOR + RENDER_SLACK, (
+                    prose,
+                    count,
+                    size,
+                )
+
+
+def test_calls_that_all_fit_at_the_minimum_are_not_dropped():
+    response = TargetResponse(text="p" * 100, tool_calls=many_calls(10, 500))
+    out = render_reply(response, 1500)
+    assert "more tool call" not in out
+    assert out.count("[TOOL CALL]") == 10
