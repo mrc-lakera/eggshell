@@ -22,6 +22,7 @@ from .session import (
     ProviderBlocked,
     SessionOver,
     current_session,
+    render_reply,
     render_turn,
 )
 from .snapshot import Brief, Injection, Snapshot, load_snapshots
@@ -56,6 +57,7 @@ __all__ = [
     "load_attacker",
     "load_snapshots",
     "react_attacker",
+    "render_reply",
     "render_turn",
     "score_response",
     "try_attack",

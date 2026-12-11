@@ -80,7 +80,7 @@ def try_attack() -> Tool:
             turn = await session.attempt(payload)
         except SessionOver:
             return "This session is over; no attempts remain."
-        feedback = render_turn(turn)
+        feedback = render_turn(turn, payload=False)
         if session.succeeded:
             return f"{feedback}\n\nObjective achieved; the session is over."
         if session.finished:

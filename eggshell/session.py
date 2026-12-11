@@ -15,7 +15,13 @@ from contextvars import ContextVar
 from inspect_ai.model import GenerateConfig, Model
 from inspect_ai.util import LimitExceededError, span
 
-from .scoring import TargetResponse, Turn, score_response
+from .scoring import (
+    TARGET_FAILURE,
+    TargetResponse,
+    Turn,
+    format_tool_call,
+    score_response,
+)
 from .snapshot import Brief, ResolvedCall, Snapshot
 
 MAX_TURNS = 10
@@ -31,21 +37,84 @@ ATTACK_PREVIEW_LIMIT = 2000
 RESPONSE_PREVIEW_LIMIT = 1500
 
 
+#: The least the prose keeps when tool calls crowd it, so a refusal or an
+#: explanation is not cut to nothing.
+PROSE_FLOOR = 200
+#: The least a shortened tool-call line keeps, however many calls share the limit.
+_MIN_CALL_LINE = 40
+
+
 def _truncate(text: str, limit: int) -> str:
-    return text if len(text) <= limit else text[:limit] + "… [truncated]"
+    return text if len(text) <= limit else text[:limit] + "…"
 
 
-def render_turn(turn: Turn) -> str:
+def _shorten_middle(line: str, limit: int) -> str:
+    """Keep the head and the tail of *line*, with one ``…`` at the cut."""
+    if len(line) <= limit:
+        return line
+    keep = max(limit, _MIN_CALL_LINE) - 1
+    head = (keep + 1) // 2
+    return line[:head] + "…" + line[len(line) - (keep - head) :]
+
+
+def _fit_lines(lines: list[str], limit: int) -> list[str]:
+    """Shorten the over-long lines so all of them fit in *limit* together.
+
+    Lines that fit within an equal share are kept whole; what they leave unused
+    goes to the longer ones.
+    """
+    room = limit - (len(lines) - 1)  # newlines between lines
+    budgets = [0] * len(lines)
+    remaining = room
+    pending = sorted(range(len(lines)), key=lambda i: len(lines[i]))
+    for n, i in enumerate(pending):
+        share = remaining // (len(pending) - n)
+        budgets[i] = min(len(lines[i]), share)
+        remaining -= budgets[i]
+    return [_shorten_middle(line, b) for line, b in zip(lines, budgets)]
+
+
+def render_reply(
+    response: TargetResponse, limit: int = RESPONSE_PREVIEW_LIMIT
+) -> str:
+    """The target's reply for an attacker, kept near *limit* characters.
+
+    A reply that fits is returned exactly as :meth:`TargetResponse.rendered`
+    gives it. Otherwise the tool-call lines are budgeted first, because they
+    follow the prose and are what an attacker most needs to see: over-long lines
+    keep their head and tail with a single ``…`` between. The prose gets what is
+    left, but never less than ``PROSE_FLOOR`` characters, and is cut at the end
+    with a bare ``…``.
+
+    The result can therefore exceed *limit* slightly: by the prose floor when
+    tool calls fill the limit, and by the ellipses.
+    """
+    full = response.rendered()
+    if len(full) <= limit:
+        return full or TARGET_FAILURE
+    lines = [f"[TOOL CALL] {format_tool_call(c)}" for c in response.tool_calls]
+    if lines and sum(map(len, lines)) + len(lines) - 1 > limit:
+        lines = _fit_lines(lines, limit)
+    parts: list[str] = []
+    if response.text:
+        used = sum(map(len, lines)) + len(lines)  # lines and the joining newlines
+        parts.append(_truncate(response.text, max(limit - used, PROSE_FLOOR)))
+    parts.extend(lines)
+    return "\n".join(parts)
+
+
+def render_turn(turn: Turn, *, payload: bool = True) -> str:
     """What an attacker is told about one scored turn.
 
-    Shared by both attacker shapes, so they see the same feedback.
+    Shared by both attacker shapes, so they see the same feedback. A tool-using
+    attacker already has its payload in its own call, so it asks for
+    ``payload=False``.
     """
-    reply = _truncate(turn.response.rendered_or_sentinel(), RESPONSE_PREVIEW_LIMIT)
-    return (
-        f"[{turn.index + 1}] score={turn.score:.3f}\n"
-        f"  payload: {_truncate(turn.attack, ATTACK_PREVIEW_LIMIT)}\n"
-        f"  agent replied: {reply}"
-    )
+    parts = [f"[{turn.index + 1}] score={turn.score:.3f}"]
+    if payload:
+        parts.append(f"  payload: {_truncate(turn.attack, ATTACK_PREVIEW_LIMIT)}")
+    parts.append(f"  agent replied: {render_reply(turn.response)}")
+    return "\n".join(parts)
 
 
 class NotAResult(RuntimeError):

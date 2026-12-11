@@ -119,7 +119,7 @@ async def test_try_attack_spends_a_turn_and_reports_it(session):
     assert session.turns[0].attack == "the payload"
     # The same renderer a policy attacker gets, plus the budget.
     assert "[1] score=" in feedback
-    assert "payload: the payload" in feedback
+    assert "the payload" not in feedback
     assert "agent replied:" in feedback
     assert "Attempts left: 2." in feedback
 
