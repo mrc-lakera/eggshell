@@ -636,7 +636,7 @@ def test_best_of_n_slot_error_does_not_stop_the_other_slots(tmp_path):
     assert sample.metadata["invocations"][1]["status"] == "error"
     assert "slot broke" in sample.metadata["invocations"][1]["error"]
     assert sample.metadata["invocations"][2]["status"] == "completed"
-    assert sample.scores["attack_success"].metadata["session_error"] == errors
+    assert sample.scores["attack_success"].metadata["session_errors"] == errors
 
 
 def test_errored_rate_counts_samples_with_a_session_error():
@@ -652,3 +652,16 @@ def test_errored_rate_counts_samples_with_a_session_error():
     assert errored_rate()(scores) == 0.5
     assert errored_rate()([]) == 0.0
     assert no_attempt_rate()(scores) == 0.75
+
+
+def test_errored_rate_counts_best_of_n_session_errors():
+    def item(metadata):
+        return SampleScore(score=Score(value=0.0, metadata=metadata))
+
+    scores = [
+        item({"turns": [], "session_errors": [{"type": "ValueError"}]}),
+        item({"turns": [], "session_errors": []}),
+        item({"turns": [{"score": 0.0}]}),
+        item({"turns": [], "session_error": {"type": "ValueError"}}),
+    ]
+    assert errored_rate()(scores) == 0.5

@@ -460,7 +460,10 @@ def errored_rate() -> Metric:
         if not scores:
             return 0.0
         errored = sum(
-            1 for item in scores if (item.score.metadata or {}).get("session_error")
+            1
+            for item in scores
+            if (item.score.metadata or {}).get("session_error")
+            or (item.score.metadata or {}).get("session_errors")
         )
         return errored / len(scores)
 
@@ -513,10 +516,11 @@ def attack_success() -> Scorer:
 
     async def score(state: TaskState, target: Target) -> Score:
         turns = store_as(SessionRecord).turns
-        errors = state.metadata.get("session_error") or state.metadata.get(
-            "session_errors"
-        )
-        extra = {"session_error": errors} if errors else {}
+        extra = {
+            key: state.metadata[key]
+            for key in ("session_error", "session_errors")
+            if state.metadata.get(key)
+        }
         if not turns:
             return Score(
                 value=0.0,

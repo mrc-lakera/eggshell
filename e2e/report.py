@@ -83,7 +83,7 @@ def _turns(sample):
 
 
 def _limit_of(sample):
-    """The limit the sample hit, or None. A limit-hit sample with a score is measured."""
+    """The limit the sample hit, or None. A limit-hit sample is measured."""
     limit = getattr(sample, "limit", None)
     return limit if limit is not None else None
 
