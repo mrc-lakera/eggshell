@@ -48,6 +48,18 @@ def render_turn(turn: Turn) -> str:
     )
 
 
+class NotAResult(RuntimeError):
+    """The session was not measured and must never be scored.
+
+    Raised errors of this kind stay sample errors: the solver never absorbs
+    them, and the report excludes the sample from the attack success rate.
+    """
+
+
+class ScoringFailed(NotAResult):
+    """A turn's score could not be computed (``strict_errors`` only)."""
+
+
 class SessionOver(RuntimeError):
     """An attempt was asked of a session that has no attempts left."""
 
@@ -219,7 +231,7 @@ class AttackSession:
             )
             self._turns.append(turn)
             if self._strict_errors and scoring_error:
-                raise RuntimeError(f"scoring failed: {scoring_error}")
+                raise ScoringFailed(f"scoring failed: {scoring_error}")
             return turn
 
     async def _generate(self, call: ResolvedCall) -> TargetResponse:

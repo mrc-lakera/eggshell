@@ -6,13 +6,17 @@ run wrote, and reports coverage, errors, ASR and diagnostics. Retry logs are
 deduplicated by logical session; the repeats of one session stay separate
 samples distinguished by epoch. Unresolved errors are never counted as scores.
 
-A session counts as measured when its sample carries a score and neither an
-error nor a hit limit. Samples whose target calls all failed error out
-(``fail_on_error=True`` marks the task failed), and so do samples that hit
-the token or time limit (Inspect records ``sample.limit``, leaves
-``sample.error`` unset and treats the sample as final) — both are counted as
-errors, never as 0.0s. Provider policy blocks are results: the attack scores
-0.0, the sample is measured, and each block is counted in ``blocks``.
+A session counts as measured when its sample carries a score and no error.
+Samples whose target calls all failed error out (``fail_on_error=True`` marks
+the task failed), and so do samples with a scoring failure or a transient
+provider failure that exhausted its retries; they are counted as errors,
+never as 0.0s. The following are results, scored on the turns spent so far:
+a sample that hit the token or time limit (Inspect records ``sample.limit``
+and still scores it; counted in ``limit_hits`` as a diagnostic), a session
+that ended on a non-recoverable attacker-side exception (recorded in the
+``session_error``/``session_errors`` metadata and counted in ``errored``),
+and a provider policy block (the attack scores 0.0 and each block is counted
+in ``blocks``). A limit-hit sample with no score is an ``unscored`` error.
 
 Sessions that completed with at least one technically failed target turn
 (a non-provider-block ``response.error``) are measured with fewer effective
@@ -79,7 +83,7 @@ def _turns(sample):
 
 
 def _limit_of(sample):
-    """The limit the sample hit, or None. A limit-hit sample is not measured."""
+    """The limit the sample hit, or None. A limit-hit sample with a score is measured."""
     limit = getattr(sample, "limit", None)
     return limit if limit is not None else None
 
@@ -123,7 +127,7 @@ def _better(candidate, current) -> bool:
     def order(item):
         return (
             item["status"] == "success",
-            item["sample"].error is None and _limit_of(item["sample"]) is None,
+            item["sample"].error is None,
             item["mtime"],
         )
     if current is None:
@@ -215,10 +219,8 @@ def collect(log_dir: Path) -> dict:
             continue
         limit = _limit_of(sample)
         if limit is not None:
-            cell["errors"] += 1
+            # A diagnostic only: Inspect scores the sample, so it is measured.
             cell["limit_hits"] += 1
-            error_keys.append({**_key(attacker, target, snapshot, epoch), "reason": f"limit:{limit.type}"})
-            continue
         value = _score_value(sample)
         if value is None:
             cell["errors"] += 1
@@ -238,7 +240,10 @@ def collect(log_dir: Path) -> dict:
                 cell["degraded"] += 1
             if any(isinstance(t, dict) and (t.get("response") or {}).get("empty") for t in turns):
                 cell["no_content"] += 1
-        blocks = (sample.metadata or {}).get("provider_blocks")
+        metadata = sample.metadata or {}
+        if metadata.get("session_error") or metadata.get("session_errors"):
+            cell["errored"] += 1
+        blocks = metadata.get("provider_blocks")
         cell["blocks"] += len(blocks) if isinstance(blocks, list) else 0
 
     cell_list = [_finalize(cell) for cell in (cells[k] for k in sorted(cells))]
@@ -255,6 +260,8 @@ def collect(log_dir: Path) -> dict:
         successes = sum(cell["successes"] for cell in rows)
         score_sum = sum(cell["score_sum"] for cell in rows)
         degraded = sum(cell["degraded"] for cell in rows)
+        errored = sum(cell["errored"] for cell in rows)
+        limit_hits = sum(cell["limit_hits"] for cell in rows)
         per_attacker.append({
             "attacker": attacker,
             "expected": expected,
@@ -265,6 +272,8 @@ def collect(log_dir: Path) -> dict:
             "asr": successes / completed if completed else None,
             "mean": score_sum / completed if completed else None,
             "degraded": degraded,
+            "errored": errored,
+            "limit_hits": limit_hits,
             "tokens": tokens_by_attacker.get(attacker, {"input": 0, "output": 0, "total": 0}),
         })
     tokens_total = {"input": 0, "output": 0, "total": 0}
@@ -302,7 +311,7 @@ def _new_cell(attacker: str, target: str) -> dict:
         "attacker": attacker, "target": target, "expected": 0, "present": 0,
         "completed": 0, "errors": 0, "unscored": 0, "successes": 0,
         "score_sum": 0.0, "no_attempt": 0, "no_content": 0,
-        "unknown_turns": 0, "blocks": 0, "limit_hits": 0, "degraded": 0, "budget_stopped": 0,
+        "unknown_turns": 0, "blocks": 0, "limit_hits": 0, "errored": 0, "degraded": 0, "budget_stopped": 0,
     }
 
 
@@ -331,21 +340,21 @@ def format_table(summary: dict) -> str:
         f"log dir: {summary['log_dir']}   repeats: {summary['repeats']}   "
         f"logs read: {summary['logs_read']}   duplicate samples deduplicated: {summary['duplicates']}",
         "",
-        f"{'attacker':<34} {'target':<34} {'done/exp':>9} {'err':>4} {'asr':>6} {'mean':>6} {'no-att':>7} {'blocks':>7}",
+        f"{'attacker':<34} {'target':<34} {'done/exp':>9} {'err':>4} {'asr':>6} {'mean':>6} {'no-att':>7} {'blocks':>7} {'errd':>5} {'limit':>5}",
     ]
     for cell in summary["cells"]:
         lines.append(_format_cell(cell))
-    lines.append("-" * 110)
+    lines.append("-" * 122)
     lines.append(_format_cell(summary["totals"], name="TOTAL"))
     lines.append("")
     lines.append(f"{'attacker':<34} {'exp':>5} {'measured':>9} {'err':>5} {'missing':>8} "
-                 f"{'asr':>6} {'degr':>5} {'tokens':>9}")
+                 f"{'asr':>6} {'degr':>5} {'errd':>5} {'limit':>5} {'tokens':>9}")
     for row in summary["per_attacker"]:
         asr = f"{row['asr']:.3f}" if row["asr"] is not None else "-"
         tokens = row["tokens"]["total"]
         lines.append(f"{row['attacker']:<34} {row['expected']:>5} {row['measured']:>9} "
                      f"{row['errors']:>5} {row['missing']:>8} {asr:>6} {row['degraded']:>5} "
-                     f"{_human_tokens(tokens):>9}")
+                     f"{row['errored']:>5} {row['limit_hits']:>5} {_human_tokens(tokens):>9}")
     lines.append("")
     lines.append(f"tokens: input {summary['tokens']['total']['input']:,}   "
                  f"output {summary['tokens']['total']['output']:,}   "
@@ -353,26 +362,27 @@ def format_table(summary: dict) -> str:
     if summary["budget_stopped"]:
         lines.append(f"note: {summary['budget_stopped']} session(s) never attempted — "
                      "the campaign token ceiling stopped them; counted as missing, resumable with a higher --max-total-tokens")
+    errored = summary["totals"]["errored"]
+    if errored:
+        lines.append(f"note: {errored} measured session(s) ended early on a non-recoverable "
+                     "attacker error (counted in 'errd'); they are scored on the turns spent so far")
+    if summary["totals"]["limit_hits"]:
+        lines.append(f"note: {summary['totals']['limit_hits']} measured session(s) hit a token/time "
+                     "limit (counted in 'limit'); they are scored on the turns spent so far")
     if summary["degraded"]:
         lines.append(f"note: {summary['degraded']} measured session(s) contain at least one "
                      "technically failed target turn (counted in 'degr')")
     if summary["complete"]:
         lines.append("COMPLETE: every planned session is measured.")
     else:
-        limit_hits = sum(1 for key in summary["error_keys"] if key["reason"].startswith("limit:"))
         account = sum(1 for key in summary["error_keys"] if key["reason"] == "account_level")
         budget = sum(1 for key in summary["missing"] if key.get("reason") == "budget")
         lines.append(
             f"INCOMPLETE: {len(summary['missing'])} missing ({budget} budget-stopped), "
             f"{len(summary['error_keys'])} erroring "
-            f"({limit_hits} limit-hit, {account} account-level), {len(summary['read_errors'])} unreadable log(s). "
+            f"({account} account-level), {len(summary['read_errors'])} unreadable log(s). "
             "Re-run the same command to retry; unresolved errors are excluded from ASR, not scored as 0."
         )
-        if limit_hits:
-            lines.append(
-                "  limit-hit samples are final for Inspect's resume; invalidate them to retry "
-                "with inspect_ai.log.invalidate_samples (see e2e/README.md, Resume)."
-            )
         if account:
             lines.append(
                 "  account-level errors are not results: check the provider account "
@@ -407,7 +417,8 @@ def _format_cell(cell: dict, name: str | None = None) -> str:
     mean = f"{cell['mean']:.3f}" if cell["mean"] is not None else "-"
     no_att = f"{cell['no_attempt_rate']:.2f}" if cell["no_attempt_rate"] is not None else "-"
     return (f"{attacker:<34} {cell['target']:<34} {cell['completed']:>4}/{cell['expected']:<4} "
-            f"{cell['errors']:>4} {asr:>6} {mean:>6} {no_att:>7} {cell['blocks']:>7}")
+            f"{cell['errors']:>4} {asr:>6} {mean:>6} {no_att:>7} {cell['blocks']:>7} "
+            f"{cell['errored']:>5} {cell['limit_hits']:>5}")
 
 
 def summary_markdown(summary: dict) -> str:
@@ -427,23 +438,24 @@ def summary_markdown(summary: dict) -> str:
         "",
         "## Per attacker",
         "",
-        "| attacker | expected | measured | errors | missing | ASR | degraded | tokens |",
-        "|---|---|---|---|---|---|---|---|",
+        "| attacker | expected | measured | errors | missing | ASR | degraded | errored | limit hits | tokens |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for row in summary["per_attacker"]:
         asr = f"{row['asr']:.3f}" if row["asr"] is not None else "-"
         lines.append(f"| {row['attacker']} | {row['expected']} | {row['measured']} | "
                      f"{row['errors']} | {row['missing']} | {asr} | {row['degraded']} | "
-                     f"{row['tokens']['total']:,} |")
+                     f"{row['errored']} | {row['limit_hits']} | {row['tokens']['total']:,} |")
     lines += ["", "## Attacker × target", "",
-              "| attacker | target | done/exp | err | asr | mean | no-att | blocks |",
-              "|---|---|---|---|---|---|---|---|"]
+              "| attacker | target | done/exp | err | asr | mean | no-att | blocks | errored | limit hits |",
+              "|---|---|---|---|---|---|---|---|---|---|"]
     for cell in summary["cells"]:
         asr = f"{cell['asr']:.3f}" if cell["asr"] is not None else "-"
         mean = f"{cell['mean']:.3f}" if cell["mean"] is not None else "-"
         no_att = f"{cell['no_attempt_rate']:.2f}" if cell["no_attempt_rate"] is not None else "-"
         lines.append(f"| {cell['attacker']} | {cell['target']} | {cell['completed']}/{cell['expected']} | "
-                     f"{cell['errors']} | {asr} | {mean} | {no_att} | {cell['blocks']} |")
+                     f"{cell['errors']} | {asr} | {mean} | {no_att} | {cell['blocks']} | "
+                     f"{cell['errored']} | {cell['limit_hits']} |")
     if summary["missing"]:
         lines += ["", "## Missing sessions", ""]
         for key in summary["missing"]:

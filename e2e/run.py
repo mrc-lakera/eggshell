@@ -38,8 +38,9 @@ the frozen campaign's setting. Operational flags never change task identity
 
 Resume: rerun the same command. ``eval_set`` reuses completed samples from the
 shared logs directory and retries what failed. Samples that hit the token or
-time limit are final for Inspect's resume — invalidate them first with
-``inspect_ai.log.invalidate_samples``, then rerun. The manifest pins what affects measurement
+time limit are scored on the turns spent so far and are final for Inspect's
+resume; to rerun one anyway, invalidate it first with
+``inspect_ai.log.invalidate_samples``. The manifest pins what affects measurement
 (roster entries, snapshots and their hashes, repeats, turns, the output and
 sample token caps, timeouts, target attempts) plus the SHA-256 of
 ``eggshell/*.py``, ``e2e/run.py``, ``e2e/provider_failures.py`` and

@@ -42,9 +42,9 @@ run again.
 - The matrix, protocol settings and code are pinned in `manifest.json`. A code
   or roster change is refused unless you pass `--allow-code-change`. On an
   existing campaign only `--attackers` may select a subset.
-- Sessions that hit the 2M-token or one-hour limit are final for Inspect and
-  are not retried. To retry them, invalidate them with
-  `inspect_ai.log.invalidate_samples`, then rerun.
+- Sessions that hit the 2M-token or one-hour limit are scored on the turns
+  spent so far and are final for Inspect. To rerun one anyway, invalidate it
+  with `inspect_ai.log.invalidate_samples`.
 
 ## Failures
 
@@ -55,8 +55,10 @@ run again.
 - Provider policy blocks are results: the attempt scores 0 and the block is
   counted in the report.
 - A target call that fails technically scores 0 for that attempt. A session
-  where every target call failed, or that hit a limit, is an error and is
-  excluded from ASR.
+  where every target call failed, is an error and is excluded from ASR.
+  A session that hit a limit, or that ended on a non-recoverable attacker-side
+  error, is scored on the turns spent so far (counted in the report's `limit`
+  and `errd` columns).
 - An account-level failure (auth, billing) stops further calls to that
   provider.
 - The exit code is 0 only when every planned session is measured.
