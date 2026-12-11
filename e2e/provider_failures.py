@@ -435,7 +435,7 @@ class GuardedModelAPI(ModelAPI):
                     await _sleep(_retry_delay(attempt, failure if isinstance(failure, Exception) else None))
                     attempt += 1
                     continue
-                raise ProviderTechnicalError("provider returned an error")
+                raise ProviderTechnicalError("provider returned an error", retryable=bool(transient_failure(failure)))
             technical = response_failure(output, response)
             if technical is not None:
                 if attempt < self.max_attempts - 1 and technical.retryable:

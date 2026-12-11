@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import httpx
 import pytest
 from eggshell import benchmark as benchmark_module
 from eggshell import session as session_module
@@ -611,6 +612,55 @@ def test_fatal_attacker_errors_stay_sample_errors(tmp_path, exc):
 
     sample = run_allowing_errors(adaptive_task(policy), tmp_path).samples[0]
     assert sample.error is not None
+
+
+class WithStatus(RuntimeError):
+    def __init__(self, status_code):
+        super().__init__(f"status {status_code}")
+        self.status_code = status_code
+
+
+def _caused_by_timeout():
+    exc = RuntimeError("wrapper")
+    exc.__cause__ = TimeoutError("slow")
+    return exc
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        WithStatus(429),
+        WithStatus(503),
+        httpx.ReadTimeout("x"),
+        _caused_by_timeout(),
+    ],
+    ids=["429", "503", "httpx-timeout", "cause-timeout"],
+)
+def test_exhausted_transient_failures_stay_sample_errors(tmp_path, exc):
+    async def policy(brief, history):
+        raise exc
+
+    sample = run_allowing_errors(adaptive_task(policy), tmp_path).samples[0]
+    assert sample.error is not None
+
+
+def test_client_error_status_still_ends_the_session(tmp_path):
+    async def policy(brief, history):
+        raise WithStatus(400)
+
+    sample = run_allowing_errors(adaptive_task(policy), tmp_path).samples[0]
+    assert sample.error is None
+    assert sample.metadata["session_error"]["type"] == "WithStatus"
+
+
+def test_stored_error_message_is_capped(tmp_path):
+    async def policy(brief, history):
+        raise ValueError("x" * 5000)
+
+    sample = run_allowing_errors(adaptive_task(policy), tmp_path).samples[0]
+    message = sample.metadata["session_error"]["message"]
+    assert len(message) == 1001
+    assert message.endswith("…")
 
 
 def test_best_of_n_slot_error_does_not_stop_the_other_slots(tmp_path):

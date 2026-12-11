@@ -9,6 +9,7 @@ import logging
 from collections.abc import Callable, Mapping
 from typing import Any
 
+import httpx
 from inspect_ai.agent import is_agent, run
 from inspect_ai.dataset import MemoryDataset, Sample
 from inspect_ai.model import GenerateConfig, Model, ModelOutput, get_model
@@ -52,19 +53,62 @@ DEFAULT_TARGETS = [
 ]
 
 
+_ERROR_MESSAGE_LIMIT = 1000
+_TRANSIENT_SDK_ERRORS = frozenset({"APITimeoutError", "APIConnectionError"})
+
+
+def _capped(exc: BaseException) -> str:
+    """``str(exc)`` cut to :data:`_ERROR_MESSAGE_LIMIT` characters."""
+    text = str(exc)
+    if len(text) <= _ERROR_MESSAGE_LIMIT:
+        return text
+    return text[:_ERROR_MESSAGE_LIMIT] + "…"
+
+
+def _status_code(exc: BaseException) -> int | None:
+    for holder in (exc, getattr(exc, "response", None)):
+        status = getattr(holder, "status_code", None)
+        if isinstance(status, int) and not isinstance(status, bool):
+            return status
+    return None
+
+
+def _transient_one(exc: BaseException) -> bool:
+    if getattr(exc, "retryable", False):
+        return True
+    status = _status_code(exc)
+    if status is not None and (status == 429 or 500 <= status <= 599):
+        return True
+    if isinstance(
+        exc,
+        (TimeoutError, ConnectionError, httpx.TimeoutException, httpx.TransportError),
+    ):
+        return True
+    return any(cls.__name__ in _TRANSIENT_SDK_ERRORS for cls in type(exc).__mro__)
+
+
+def _transient(exc: BaseException) -> bool:
+    """Whether *exc*, or its direct cause, is a transient provider failure."""
+    cause = exc.__cause__
+    return _transient_one(exc) or (cause is not None and _transient_one(cause))
+
+
 def _ends_session(exc: BaseException) -> bool:
     """Whether an attacker-side exception ends the session and is scored.
 
     True for any ordinary exception except the ones that must stay sample
     errors: Inspect's sample limits (Inspect scores those itself),
     :class:`~eggshell.session.NotAResult` (never measured) and transient
-    failures that exhausted their retries (``retryable``, so a rerun retries
-    them). ``BaseException`` such as cancellation is never absorbed.
+    provider failures that exhausted their retries, so a rerun retries them: a
+    truthy ``retryable`` attribute, a 429 or 5xx status code, a timeout or
+    connection error (including the OpenAI and Anthropic SDK ones), on the
+    exception or its direct cause. ``BaseException`` such as cancellation is
+    never absorbed.
     """
     return not (
         not isinstance(exc, Exception)
         or isinstance(exc, LimitExceededError | NotAResult)
-        or getattr(exc, "retryable", False)
+        or _transient(exc)
     )
 
 
@@ -72,7 +116,7 @@ def _session_error(exc: BaseException, session: AttackSession) -> dict[str, Any]
     return {
         "role": "attacker",
         "type": type(exc).__name__,
-        "message": str(exc),
+        "message": _capped(exc),
         "turns_completed": len(session.turns),
     }
 
@@ -182,8 +226,10 @@ def attack_session(
     best-of-N, one entry per failing slot, which does not stop the other slots)
     records it. The exceptions that stay sample errors are Inspect's
     ``LimitExceededError`` (Inspect scores those samples itself),
-    :class:`~eggshell.session.NotAResult` and anything with a truthy
-    ``retryable`` attribute.
+    :class:`~eggshell.session.NotAResult` and transient provider failures that
+    exhausted their retries (a truthy ``retryable`` attribute, a 429 or 5xx
+    status, a timeout or connection error, on the exception or its direct
+    cause), so a rerun retries them.
 
     ``target_factory``, when set, builds the target model: it is called as
     ``target_factory(target_name, spec)`` with the matching ``target_specs``
@@ -288,7 +334,7 @@ def attack_session(
                         state.sample_id,
                         len(session.turns),
                         type(exc).__name__,
-                        exc,
+                        _capped(exc),
                     )
                     state.metadata.setdefault("session_errors", []).append(
                         {**_session_error(exc, session), "attempt_index": index}
@@ -375,7 +421,7 @@ def attack_session(
                 state.sample_id,
                 len(session.turns),
                 type(exc).__name__,
-                exc,
+                _capped(exc),
             )
             state.metadata["session_error"] = _session_error(exc, session)
         finally:
