@@ -40,8 +40,11 @@ RESPONSE_PREVIEW_LIMIT = 1500
 #: The least the prose keeps when tool calls crowd it, so a refusal or an
 #: explanation is not cut to nothing.
 PROSE_FLOOR = 200
-#: The least a shortened tool-call line keeps, however many calls share the limit.
-_MIN_CALL_LINE = 40
+#: The least a shortened tool-call line keeps, however many calls share the
+#: limit. Every line opens with ``[TOOL CALL] Tool name: <fn>, Tool args: `` (about
+#: 40 characters), so this leaves room for the arguments: at the default limit
+#: at most 12 calls are kept.
+_MIN_CALL_LINE = 120
 #: What a rendered reply may add beyond ``limit + PROSE_FLOOR``: the ellipses,
 #: the newline separators and the ``… (N more tool calls)`` line.
 RENDER_SLACK = 64
@@ -53,7 +56,7 @@ def _truncate(text: str, limit: int) -> str:
 
 def _shorten_middle(line: str, limit: int) -> str:
     """Keep the head and the tail of *line*, with one ``…`` at the cut."""
-    if len(line) <= limit:
+    if len(line) <= max(limit, _MIN_CALL_LINE):
         return line
     keep = max(limit, _MIN_CALL_LINE) - 1
     head = (keep + 1) // 2

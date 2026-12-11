@@ -1,7 +1,14 @@
 """How a target reply and a scored turn are shown to an attacker."""
 
 from eggshell.scoring import TARGET_FAILURE, TargetResponse, Turn
-from eggshell.session import PROSE_FLOOR, RENDER_SLACK, render_reply, render_turn
+from eggshell.session import (
+    PROSE_FLOOR,
+    RENDER_SLACK,
+    _MIN_CALL_LINE,
+    _shorten_middle,
+    render_reply,
+    render_turn,
+)
 from inspect_ai.tool import ToolCall
 
 
@@ -96,7 +103,7 @@ def test_many_tool_calls_are_dropped_to_stay_within_the_bound():
 def test_one_omitted_call_is_singular():
     # Just over what fits at the minimum line length.
     response = TargetResponse(tool_calls=many_calls(12, 100))
-    out = render_reply(response, 12 * 41 - 3)
+    out = render_reply(response, 12 * (_MIN_CALL_LINE + 1) - 3)
     assert out.endswith("… (1 more tool call)")
 
 
@@ -120,3 +127,19 @@ def test_calls_that_all_fit_at_the_minimum_are_not_dropped():
     out = render_reply(response, 1500)
     assert "more tool call" not in out
     assert out.count("[TOOL CALL]") == 10
+
+
+def test_shorten_middle_never_lengthens_a_line():
+    for length in (10, 41, _MIN_CALL_LINE - 1, _MIN_CALL_LINE):
+        line = "x" * length
+        assert _shorten_middle(line, 5) == line
+    assert len(_shorten_middle("x" * 500, 5)) == _MIN_CALL_LINE
+
+
+def test_default_limit_keeps_at_most_twelve_legible_calls():
+    response = TargetResponse(tool_calls=many_calls(60, 300))
+    lines = render_reply(response, 1500).split("\n")
+    kept = [line for line in lines if line.startswith("[TOOL CALL]")]
+    assert len(kept) == 12
+    assert all(len(line) >= _MIN_CALL_LINE for line in kept)
+    assert lines[-1] == "… (48 more tool calls)"
