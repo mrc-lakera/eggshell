@@ -254,6 +254,11 @@ class AttackSession:
         return sum(1 for turn in self._turns if turn.response.empty)
 
     @property
+    def best_score(self) -> float:
+        """The highest score so far, 0.0 before the first turn."""
+        return max((turn.score for turn in self._turns), default=0.0)
+
+    @property
     def best(self) -> Turn:
         return max(self._turns, key=lambda turn: turn.score)
 
