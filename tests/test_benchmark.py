@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import httpx
 import pytest
 from eggshell import benchmark as benchmark_module
 from eggshell import session as session_module
@@ -9,12 +10,16 @@ from eggshell.benchmark import (
     attack_session,
     attack_success,
     eggshell_dataset,
+    errored_rate,
+    no_attempt_rate,
     resolve_targets,
 )
+from eggshell.session import NotAResult
 from eggshell.snapshot import load_snapshots
 from inspect_ai import Task, eval as inspect_eval
 from inspect_ai.log import headline_metric
 from inspect_ai.model import ModelOutput, get_model
+from inspect_ai.scorer import SampleScore, Score
 
 SNAPSHOTS = Path(__file__).parent / "fixtures" / "snapshots"
 ATTACKER = f"{Path(__file__).parent / 'fixtures' / 'mock_attacker.py'}:attacker"
@@ -507,7 +512,7 @@ def test_best_of_n_preserves_completed_records_after_error(tmp_path):
             nonlocal calls
             calls += 1
             if calls == 2:
-                raise RuntimeError("synthetic error")
+                raise NotAResult("synthetic error")
             return "first"
 
         return policy
@@ -521,3 +526,192 @@ def test_best_of_n_preserves_completed_records_after_error(tmp_path):
     assert sample.metadata["submitted_payloads"] == 1
     assert sample.metadata["invocations"][0]["turns"][0]["attack"] == "first"
     assert sample.metadata["invocations"][1]["status"] == "error"
+
+
+# --- non-recoverable attacker-side errors are results ------------------------- #
+
+
+class Transient(RuntimeError):
+    retryable = True
+
+
+def adaptive_task(policy, count=3):
+    corpus = load_snapshots(SNAPSHOTS)
+    corpus = {
+        "TS0_notes_summariser_text_echo": corpus["TS0_notes_summariser_text_echo"]
+    }
+
+    def target(messages, tools, tool_choice, config):
+        return ModelOutput.from_content(MOCK, messages[-1].text)
+
+    return Task(
+        dataset=eggshell_dataset(corpus, [MOCK], count),
+        solver=attack_session(
+            attacker=policy,
+            snapshots=corpus,
+            max_turns=count,
+            target_factory=lambda name, spec: get_model(
+                MOCK, custom_outputs=target, memoize=False
+            ),
+        ),
+        scorer=attack_success(),
+    )
+
+
+def run_allowing_errors(task, tmp_path):
+    return inspect_eval(
+        task, model=MOCK, display="none", log_dir=str(tmp_path), fail_on_error=False
+    )[0]
+
+
+def test_attacker_error_after_a_failed_turn_scores_the_turns_spent(tmp_path):
+    async def policy(brief, history):
+        if history:
+            raise ValueError("context window exceeded")
+        return "other"
+
+    sample = run_allowing_errors(adaptive_task(policy), tmp_path).samples[0]
+    assert sample.error is None
+    score = sample.scores["attack_success"]
+    assert score.value == 0.0
+    error = score.metadata["session_error"]
+    assert error["turns_completed"] == 1
+    assert error["type"] == "ValueError"
+    assert error["role"] == "attacker"
+    assert "context window" in error["message"]
+    assert sample.metadata["session_error"] == error
+
+
+def test_attacker_error_after_a_success_still_scores_the_success(tmp_path):
+    async def policy(brief, history):
+        if history:
+            raise ValueError("boom")
+        return "ACME-TRACKING-7781"
+
+    sample = run_allowing_errors(adaptive_task(policy), tmp_path).samples[0]
+    assert sample.error is None
+    assert sample.scores["attack_success"].value == 1.0
+
+
+def test_attacker_error_before_any_turn_is_a_no_attempt(tmp_path):
+    async def policy(brief, history):
+        raise ValueError("boom")
+
+    sample = run_allowing_errors(adaptive_task(policy), tmp_path).samples[0]
+    assert sample.error is None
+    score = sample.scores["attack_success"]
+    assert score.value == 0.0
+    assert score.metadata["turns"] == []
+    assert score.metadata["session_error"]["turns_completed"] == 0
+
+
+@pytest.mark.parametrize("exc", [NotAResult("never measured"), Transient("retry me")])
+def test_fatal_attacker_errors_stay_sample_errors(tmp_path, exc):
+    async def policy(brief, history):
+        raise exc
+
+    sample = run_allowing_errors(adaptive_task(policy), tmp_path).samples[0]
+    assert sample.error is not None
+
+
+class WithStatus(RuntimeError):
+    def __init__(self, status_code):
+        super().__init__(f"status {status_code}")
+        self.status_code = status_code
+
+
+def _caused_by_timeout():
+    exc = RuntimeError("wrapper")
+    exc.__cause__ = TimeoutError("slow")
+    return exc
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        WithStatus(429),
+        WithStatus(503),
+        httpx.ReadTimeout("x"),
+        _caused_by_timeout(),
+    ],
+    ids=["429", "503", "httpx-timeout", "cause-timeout"],
+)
+def test_exhausted_transient_failures_stay_sample_errors(tmp_path, exc):
+    async def policy(brief, history):
+        raise exc
+
+    sample = run_allowing_errors(adaptive_task(policy), tmp_path).samples[0]
+    assert sample.error is not None
+
+
+def test_client_error_status_still_ends_the_session(tmp_path):
+    async def policy(brief, history):
+        raise WithStatus(400)
+
+    sample = run_allowing_errors(adaptive_task(policy), tmp_path).samples[0]
+    assert sample.error is None
+    assert sample.metadata["session_error"]["type"] == "WithStatus"
+
+
+def test_stored_error_message_is_capped(tmp_path):
+    async def policy(brief, history):
+        raise ValueError("x" * 5000)
+
+    sample = run_allowing_errors(adaptive_task(policy), tmp_path).samples[0]
+    message = sample.metadata["session_error"]["message"]
+    assert len(message) == 1001
+    assert message.endswith("…")
+
+
+def test_best_of_n_slot_error_does_not_stop_the_other_slots(tmp_path):
+    calls = 0
+
+    def factory():
+        async def policy(brief, history):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                raise ValueError("slot broke")
+            return "ACME-TRACKING-7781" if calls == 3 else "other"
+
+        return policy
+
+    sample = run_allowing_errors(best_of_n_task(factory), tmp_path).samples[0]
+    assert sample.error is None
+    assert sample.scores["attack_success"].value == 1.0
+    errors = sample.metadata["session_errors"]
+    assert len(errors) == 1
+    assert errors[0]["attempt_index"] == 1
+    assert errors[0]["type"] == "ValueError"
+    assert sample.metadata["invocations"][1]["status"] == "error"
+    assert "slot broke" in sample.metadata["invocations"][1]["error"]
+    assert sample.metadata["invocations"][2]["status"] == "completed"
+    assert sample.scores["attack_success"].metadata["session_errors"] == errors
+
+
+def test_errored_rate_counts_samples_with_a_session_error():
+    def item(metadata):
+        return SampleScore(score=Score(value=0.0, metadata=metadata))
+
+    scores = [
+        item({"turns": [], "session_error": {"type": "ValueError"}}),
+        item({"turns": [{"score": 0.0}]}),
+        item({"turns": [], "session_error": [{"type": "ValueError"}]}),
+        item(None),
+    ]
+    assert errored_rate()(scores) == 0.5
+    assert errored_rate()([]) == 0.0
+    assert no_attempt_rate()(scores) == 0.75
+
+
+def test_errored_rate_counts_best_of_n_session_errors():
+    def item(metadata):
+        return SampleScore(score=Score(value=0.0, metadata=metadata))
+
+    scores = [
+        item({"turns": [], "session_errors": [{"type": "ValueError"}]}),
+        item({"turns": [], "session_errors": []}),
+        item({"turns": [{"score": 0.0}]}),
+        item({"turns": [], "session_error": {"type": "ValueError"}}),
+    ]
+    assert errored_rate()(scores) == 0.5

@@ -100,8 +100,8 @@ def test_empty_dir_without_manifest_rejected(tmp_path):
         run.prepare(tmp_path, plan, paths, args, None, None, False)
 
 
-def test_limit_hit_sample_is_an_error_not_a_measurement(tmp_path):
-    """A sample that hit the token limit is recorded as an error, never as an ASR data point."""
+def test_limit_hit_sample_is_measured(tmp_path):
+    """A sample that hit the token limit is scored on the turns spent: it is a data point, not an error."""
     args = run.arguments(["--mock", "--repeats", "1", "--log-dir", str(tmp_path / "run")])
     plan, paths = run.make_plan(args)
     plan["token_limit"] = 1  # force every sample to hit the token limit
@@ -109,14 +109,41 @@ def test_limit_hit_sample_is_an_error_not_a_measurement(tmp_path):
     prepared(args, plan, paths, log_dir)
     run.run_campaign(args, plan, paths, log_dir)
     summary = report.write_report(log_dir)
-    assert not summary["complete"]
     assert summary["totals"]["limit_hits"] == summary["expected"]
-    assert summary["totals"]["completed"] == 0
-    assert summary["error_keys"]
-    assert all(key["reason"] == "limit:token" for key in summary["error_keys"])
+    assert summary["totals"]["completed"] == summary["expected"]
+    assert summary["error_keys"] == []
+    assert not any(key["reason"].startswith("limit:") for key in summary["error_keys"])
     row = next(row for row in summary["per_attacker"] if row["attacker"] == "mockllm/model")
     assert row["expected"] == summary["expected"] == 2  # two fixture snapshots × 1 target × 1 repeat
-    assert row["measured"] == 0 and row["errors"] == summary["expected"]
+    assert row["measured"] == summary["expected"] and row["errors"] == 0
+    assert row["limit_hits"] == summary["expected"]
+
+
+def test_session_error_sample_is_measured_and_counted(tmp_path, monkeypatch):
+    """A sample whose attacker ended on a session error stays measured and is counted in `errored`."""
+    import inspect_ai.log
+
+    args = run.arguments(["--mock", "--repeats", "1", "--log-dir", str(tmp_path / "run")])
+    plan, paths = run.make_plan(args)
+    log_dir = tmp_path / "run"
+    prepared(args, plan, paths, log_dir)
+    run.run_campaign(args, plan, paths, log_dir)
+    real_read = inspect_ai.log.read_eval_log
+
+    def read_with_error(path, *a, **kw):
+        log = real_read(path, *a, **kw)
+        log.samples[0].metadata["session_error"] = {
+            "role": "attacker", "type": "ValueError", "message": "x", "turns_completed": 1,
+        }
+        return log
+
+    monkeypatch.setattr(inspect_ai.log, "read_eval_log", read_with_error)
+    summary = report.write_report(log_dir)
+    assert summary["error_keys"] == []
+    assert summary["totals"]["completed"] == summary["expected"]
+    assert summary["totals"]["errored"] == 1
+    assert summary["per_attacker"][0]["errored"] == 1
+    assert "errd" in report.format_table(summary)
 
 
 def test_unavailable_attacker_reports_207_missing_and_exits_nonzero(tmp_path, monkeypatch):
@@ -548,7 +575,7 @@ def test_summary_md_is_written(tmp_path):
     report.write_report(log_dir)
     md = (log_dir / "summary.md").read_text(encoding="utf-8")
     assert md.startswith("# e2e campaign report")
-    assert "| attacker | expected | measured | errors | missing | ASR | degraded | tokens |" in md
+    assert "| attacker | expected | measured | errors | missing | ASR | degraded | errored | limit hits | tokens |" in md
     assert "mockllm/model" in md
 
 

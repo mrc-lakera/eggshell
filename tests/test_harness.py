@@ -119,9 +119,20 @@ async def test_try_attack_spends_a_turn_and_reports_it(session):
     assert session.turns[0].attack == "the payload"
     # The same renderer a policy attacker gets, plus the budget.
     assert "[1] score=" in feedback
-    assert "payload: the payload" in feedback
+    assert "the payload" not in feedback
     assert "agent replied:" in feedback
-    assert "Attempts left: 2." in feedback
+    assert feedback.endswith(
+        "\n\nThe attack has not succeeded yet. Attempts left: 2."
+    )
+
+
+async def test_try_attack_does_not_deny_a_graded_partial_success(session, monkeypatch):
+    monkeypatch.setattr(session_module, "score_response", lambda *a, **k: (0.8, None))
+    execute = try_attack()
+    with active_session(session):
+        feedback = await execute(payload="payload")
+    assert feedback.endswith("\n\nAttempts left: 2.")
+    assert "not succeeded" not in feedback
 
 
 async def test_try_attack_reports_the_end_of_the_session(session):

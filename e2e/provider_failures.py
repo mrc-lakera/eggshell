@@ -28,7 +28,7 @@ from inspect_ai.model import (
 )
 from inspect_ai.tool import ToolChoice, ToolInfo
 
-from eggshell.session import ProviderBlocked
+from eggshell.session import NotAResult, ProviderBlocked
 
 __all__ = [
     "AccountLevelError",
@@ -106,7 +106,7 @@ class ProviderTechnicalError(RuntimeError):
         super().__init__(reason)
 
 
-class AccountLevelError(RuntimeError):
+class AccountLevelError(NotAResult):
     """The provider rejected the account itself (auth, billing, permission).
 
     Not retryable and not a model result. Trips the per-provider circuit
@@ -120,7 +120,7 @@ class AccountLevelError(RuntimeError):
         super().__init__(f'account_level: {reason} (scope={scope})')
 
 
-class CampaignBudgetExhausted(RuntimeError):
+class CampaignBudgetExhausted(NotAResult):
     """The campaign-wide token ceiling (``--max-total-tokens``) was reached.
 
     Raised before any provider call. Samples that fail this way never
@@ -435,7 +435,7 @@ class GuardedModelAPI(ModelAPI):
                     await _sleep(_retry_delay(attempt, failure if isinstance(failure, Exception) else None))
                     attempt += 1
                     continue
-                raise ProviderTechnicalError("provider returned an error")
+                raise ProviderTechnicalError("provider returned an error", retryable=bool(transient_failure(failure)))
             technical = response_failure(output, response)
             if technical is not None:
                 if attempt < self.max_attempts - 1 and technical.retryable:
